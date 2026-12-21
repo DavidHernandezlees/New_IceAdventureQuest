@@ -1,0 +1,112 @@
+name: Refresh the Windows development archive
+on:
+  push:
+    branches: ['build/devtools-refresh-17467601469']
+    paths: ['.github/workflows/refresh.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  repackage:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - name: Retrieve the verified no-emulator development kit
+        uses: actions/download-artifact@v6
+        with:
+          name: IceAdventureQuest-Windows-x64-DevTools
+          github-token: ${{ github.token }}
+          run-id: 50867227070
+          path: original
+      - name: Authenticate the source and issue a one-time public key
+        shell: pwsh
+        env:
+          TRANSFER_API_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $archive = 'original\IAQDev.7z'
+          if ((Get-FileHash -Algorithm SHA256 $archive).Hash -ne '47B3F6D2EDEB611A7801097FA62E0A95700F8058F32C2866BA9CD926906BB3F6') {
+            throw 'Input archive digest mismatch'
+          }
+          Write-Host 'Original archive SHA256 verified'
+          $session = "$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          $api = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/contents/transfer"
+          $headers = @{Authorization="Bearer $env:TRANSFER_API_TOKEN"; Accept='application/vnd.github+json'}
+          $rsa = [Security.Cryptography.RSA]::Create(3072)
+          try {
+            # The job holds the private key in memory for this session only.
+            $registration = @{
+                branch=$env:GITHUB_REF_NAME
+                message="Register the one-time public key for transfer $session"
+                content=[Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes($rsa.ExportSubjectPublicKeyInfoPem()))
+            } | ConvertTo-Json
+            $null = Invoke-RestMethod -Uri "$api/$session.pem" -Method Put -Headers $headers -ContentType 'application/json' -Body $registration
+            $envelope=$null
+            for ($i=0; $i -lt 120; $i++) {
+              Start-Sleep -Seconds 6
+              try {
+                $envelope = Invoke-RestMethod -Uri "$api/$session.envelope?ref=$env:GITHUB_REF_NAME" -Headers $headers
+                if ($envelope.content) { break }
+              } catch {
+                if ($_.Exception.Response.StatusCode -ne 404) { throw }
+              }
+            }
+            if (!$envelope.content) { throw 'Session expired' }
+            $ciphertext = [Convert]::FromBase64String([Text.Encoding]::ASCII.GetString([Convert]::FromBase64String($envelope.content)))
+            $values = [Text.Encoding]::UTF8.GetString($rsa.Decrypt($ciphertext, [Security.Cryptography.RSAEncryptionPadding]::OaepSHA256)) | ConvertFrom-Json
+            if ($values.session -ne $session -or !$values.current -or !$values.replacement -or $values.current -ceq $values.replacement) { throw 'Invalid session' }
+            $old = $values.current
+            $new = $values.replacement
+            Write-Output "::add-mask::$old"
+            Write-Output "::add-mask::$new"
+          } finally { $rsa.Dispose() }
+          $headers.Clear()
+          $env:TRANSFER_API_TOKEN = $null
+          $PSNativeCommandUseErrorActionPreference = $false
+          $seven = "$env:ProgramFiles\7-Zip\7z.exe"
+          function Get-Inventory([string]$file,[string]$password) {
+            $listing = & $seven l -slt -ba "-p$password" $file
+            if ($LASTEXITCODE) { throw 'Could not list package' }
+            $records = ($listing -join "`n") -split "`n`n"
+            $items = foreach ($r in $records) {
+              if ($r -match '(?m)^Path = (.+)$') {
+                $path = $Matches[1]
+                $length = if ($r -match '(?m)^Size = (\d+)$') { $Matches[1] }
+                $crc = if ($r -match '(?m)^CRC = ([0-9A-F]+)$') { $Matches[1] }
+                "$path|$length|$crc"
+              }
+            }
+            return $items | Sort-Object
+          }
+          $reference = @(Get-Inventory $archive $old)
+          if ($reference.Count -lt 60398) { throw 'Incomplete source inventory' }
+          Write-Host "Verified original password and listed $($reference.Count) entries"
+          New-Item -ItemType Directory export,stage | Out-Null
+          Copy-Item -LiteralPath 'original\EXTRACT.cmd','original\OPEN-FIRST.txt','original\extractor' -Destination export -Recurse
+          & $seven x -y -bsp0 "-p$old" '-ostage' $archive
+          if ($LASTEXITCODE) { throw 'Extraction failed' }
+          if ((Get-ChildItem -Path 'stage\IAQDev' -Recurse -File -Force | Measure-Object).Count -ne 60398) { throw 'Unexpected file count' }
+          if ((Test-Path 'stage\IAQDev\sdk\emulator') -or (Test-Path 'stage\IAQDev\sdk\system-images')) { throw 'Unexpected simulator components' }
+          $result = Join-Path $PWD 'export\IAQDev.7z'
+          Push-Location stage
+          & $seven a -t7z -mx=1 -ms=128m -mmt=4 -mhe=on "-p$new" $result IAQDev
+          if ($LASTEXITCODE) { throw 'Archive creation failed' }
+          Pop-Location
+          & $seven t "-p$new" $result
+          if ($LASTEXITCODE) { throw 'New archive did not pass validation' }
+          $updated = @(Get-Inventory $result $new)
+          if ($reference.Count -ne $updated.Count -or [string]::Join("`n",$reference) -cne [string]::Join("`n",$updated)) { throw 'Entry names, sizes or checksums differ' }
+          & $seven l "-p$old" $result *> $null
+          if (!$LASTEXITCODE) { throw 'Previous password still accepted' }
+          $global:LASTEXITCODE = 0
+          Write-Host 'PASS: 60398 files, matching inventory, replacement password accepted, prior password rejected'
+          (Get-FileHash $result).Hash
+          exit 0
+      - name: Upload password-protected kit
+        uses: actions/upload-artifact@v6
+        with:
+          name: IceAdventureQuest-Windows-x64-DevTools-Repacked
+          path: export/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 60
