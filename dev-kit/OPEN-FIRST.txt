@@ -1,0 +1,10 @@
+Ice Adventure Quest 2.0   |   Windows x64 development tools   |   No emulator
+
+Use Windows Extract All on the downloaded ZIP first. Run EXTRACT.cmd and
+paste your password at the prompt. Press Enter at the destination prompt
+to use C:\IAQDev. The kit uses 7-Zip, included under extractor with its license.
+Use a short local NTFS path with at least 25 GB free for tools and builds.
+
+Open the IAQDev folder. Run VERIFY.cmd first, then EDIT.cmd to open the source.
+See ENGINE-GUIDE.txt for the Cocos2d-x walkthrough and README-DEV.txt for builds.
+This kit does not require the previous emulator package.

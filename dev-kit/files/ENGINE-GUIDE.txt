@@ -1,0 +1,69 @@
+ICE ADVENTURE QUEST 2.0    |    EDITING COCOS2D-X 3.17.2
+
+Run VERIFY.cmd, then EDIT.cmd in C:\IAQDev. The paths below start in
+C:\IAQDev\project. If you chose another location, use its project folder.
+The root CMakeLists.txt compiles the bundled engine and links it into
+libiaqgame.so. You can edit that source directly and rebuild offline.
+
+WHERE TO EDIT
+
+  Classes\AppDelegate.cpp                 Startup, frame rate and debug display
+  Classes\Landscape.h                     Shared 1280 x 720 design area
+  Classes\GameScene.cpp                   Puzzle screen and player input
+  engine\cocos\base\CCDirector.cpp        Frame loop, scenes and debug statistics
+  engine\cocos\renderer\CCRenderer.cpp    Render command processing
+  engine\cocos\platform\android\java\src  Cocos Android platform code
+
+For a rule specific to one level or screen, start in Classes. Engine edits
+can affect every scene that uses the changed behavior.
+
+FIRST ENGINE EDIT    |    MOVE THE FRAME-RATE COUNTER
+
+1. Back up the two files below. In Classes\AppDelegate.cpp, replace
+
+       d->setDisplayStats(false);
+
+   with
+
+       d->setDisplayStats(true);
+
+2. In engine\cocos\base\CCDirector.cpp, find Director::createStatsLabel().
+   Replace this line
+
+       _FPSLabel->setPosition(Vec2(0, height_spacing*0)+CC_DIRECTOR_STATS_POSITION);
+
+   with
+
+       _FPSLabel->setPosition(Vec2(128.0f, 0.0f) + CC_DIRECTOR_STATS_POSITION);
+
+3. Save both files. Run BUILD-ARM64.cmd to compile for a 64-bit ARM phone
+   without connecting it. To install and play, connect one Android phone by
+   USB, enable USB debugging, approve the laptop and run BUILD-AND-RUN.cmd.
+   This selects the phone's CPU, builds the game, installs the APK, copies
+   its matching OBB and launches it.
+
+4. Look near the lower left. The FPS value should be 128 design units to the
+   right of the other statistics. This changes the counter's position only.
+   To undo, restore both original lines, save and run BUILD-AND-RUN.cmd again.
+
+ADDING CODE
+
+Existing .cpp edits need no file-list change. For a new engine base class,
+put its files in engine\cocos\base and edit that folder's CMakeLists.txt.
+Add base/MyFeature.cpp to COCOS_BASE_SRC and base/MyFeature.h to
+COCOS_BASE_HEADER. Include the header and call the code from the place
+that needs it. For a new game .cpp file, add its Classes/... path to
+GAME_SOURCES in the project's root CMakeLists.txt instead.
+
+Keep native changes compatible with C++11. Use the kit build commands.
+New Maven dependencies need to be cached on an online machine first.
+Some third-party components in engine\external ship as prebuilt libraries.
+Changing those requires compatible binaries for each target CPU.
+
+OUTPUTS
+
+  proj.android\app\build\outputs\apk\debug\app-debug.apk
+  proj.android\app\build\outputs\obb\debug\main.28.com.iceadventurequest.frosttrail.obb
+
+Keep the APK and OBB from the same build. Avoid editing generated files
+under build or .cxx because subsequent builds can replace them.
