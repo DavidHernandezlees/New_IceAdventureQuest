@@ -1,0 +1,95 @@
+name: Android 10 x86 emulator smoke test
+on:
+  push:
+    branches: [build/offline-windows-0368d8d]
+    paths: ['.github/workflows/test-emulator.yml']
+permissions:
+  contents: read
+jobs:
+  android10:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check the Pet Home catalog against the original assets
+        run: |
+          python3 tools/house/generate_header.py "$RUNNER_TEMP/HouseCatalog.inc"
+          cmp content/HouseCatalog.inc "$RUNNER_TEMP/HouseCatalog.inc"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: Install Android SDK 29 and NDK r19
+        run: |
+          sdkmanager --include_obsolete 'platforms;android-29' 'build-tools;30.0.3' 'cmake;3.10.2.4988404' 'ndk;19.0.5232133' 'emulator' 'system-images;android-29;default;x86'
+          echo "$ANDROID_HOME/cmake/3.10.2.4988404/bin" >> "$GITHUB_PATH"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '8'
+      - name: Confirm the Gradle JVM and build x86
+        run: |
+          java -version
+          unset ANDROID_NDK_HOME ANDROID_NDK_ROOT NDK_HOME
+          echo "cmake.dir=$ANDROID_HOME/cmake/3.10.2.4988404" > local.properties
+          cmake --version | grep -F 'cmake version 3.10.2'
+          grep -F '19.0.5232133' "$ANDROID_HOME/ndk/19.0.5232133/source.properties"
+          ./gradlew --version
+          ./gradlew --no-daemon --max-workers=2 :app:assembleDebug -PgameAbi=x86 --stacktrace
+      - name: Boot the Android 10 x86 image and launch the game
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          export ANDROID_SERIAL=emulator-5580
+          mkdir -p "$ANDROID_AVD_HOME/IAQ29.avd"
+          printf 'avd.ini.encoding=UTF-8\npath=%s/IAQ29.avd\ntarget=android-29\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/IAQ29.ini"
+          python3 - <<'PY'
+          import os, re, pathlib
+          launcher = pathlib.Path("offline-kit/files/emulator.ps1").read_text()
+          fields = launcher.split('WriteAllLines($config,')[1].split('), $utf8')[0]
+          config = '\n'.join(re.findall("'([^']*=[^']*)'", fields)).replace('\\','/')
+          assert "abi.type=x86" in config
+          (pathlib.Path(os.environ['ANDROID_AVD_HOME'])/'IAQ29.avd/config.ini').write_text(config+'\n')
+          PY
+          if ! test -w /dev/kvm; then sudo setfacl -m u:"$(id -un)":rw /dev/kvm; fi
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -avd IAQ29 -no-window -port 5580 -gpu swiftshader -no-snapshot -no-audio -no-boot-anim -no-metrics > "$RUNNER_TEMP/avd.log" 2>&1 &
+          emu=$!
+          trap 'tail -30 "$RUNNER_TEMP/avd.log"; adb -s emulator-5580 emu kill || true' EXIT
+          for n in {1..150}; do
+            kill -0 "$emu" || exit 1
+            if adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
+            sleep 2
+          done
+          adb shell getprop sys.boot_completed | grep -q 1
+          adb emu avd name | grep -q IAQ29
+          adb shell getprop ro.product.cpu.abilist
+          adb shell input keyevent 82
+          id=com.iceadventurequest.frosttrail
+          out=proj.android/app/build/outputs
+          apk="$out/apk/debug/app-debug.apk"
+          obb="main.28.$id.obb"
+          adb install -r "$apk"
+          adb shell mkdir -p "/sdcard/Android/obb/$id"
+          adb push "$out/obb/debug/$obb" "/sdcard/Android/obb/$id/$obb"
+          adb shell am start -W -n "$id/com.iceadventurequest.game.GameActivity"
+          sleep 25
+          adb logcat -d -b crash | tail -30
+          adb logcat -d -s IceQuest | tail -10
+          adb shell pidof "$id"
+          adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' | grep 'GameActivity'
+          adb shell dumpsys SurfaceFlinger --list | grep 'GameActivity'
+          adb exec-out screencap -p > "$RUNNER_TEMP/game.png"
+          python3 - <<'PY'
+          import os,struct,pathlib
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'game.png'
+          width,height=struct.unpack('>II', p.read_bytes()[16:24])
+          print('Landscape frame', width, height, 'bytes', p.stat().st_size)
+          assert width>height and p.stat().st_size>50000
+          PY
