@@ -1,0 +1,17 @@
+/.gradle/
+/.idea/
+/build/
+/build-*/
+/out/
+/local.properties
+**/build/
+**/.cxx/
+**/.externalNativeBuild/
+*.apk
+*.obb
+*.aab
+*.jks
+*.keystore
+
+content/.house-editor.lock
+tools/house/__pycache__/
