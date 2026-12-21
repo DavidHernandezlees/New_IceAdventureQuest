@@ -38,7 +38,7 @@ class GameScene : public cocos2d::Scene {
     void playVictoryRide(cocos2d::Node *results, int stars, int before, int bonus);
     void hint();
     void showTutorial();
-    int cellAt(const cocos2d::Vec2 &world) const;
+    int cellAt(const cocos2d::Vec2 &boardPoint) const;
     cocos2d::Vec2 center(int index) const;
     void select(int index);
     std::unique_ptr<ice::Puzzle> game;
@@ -52,7 +52,7 @@ class GameScene : public cocos2d::Scene {
     cocos2d::Vec2 touchStart;
     cocos2d::Node *effects = nullptr;
     std::map<std::string, cocos2d::Data> effectFiles;
-    cocos2d::Node *board = nullptr, *floor = nullptr, *gems = nullptr, *hud = nullptr,
+    cocos2d::Node *canvas = nullptr, *board = nullptr, *floor = nullptr, *gems = nullptr, *hud = nullptr,
                   *controls = nullptr, *modal = nullptr;
     cocos2d::Node *guide = nullptr;
     std::vector<cocos2d::Node *> sprites;

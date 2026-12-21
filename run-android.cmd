@@ -1,8 +1,9 @@
 @echo off
 setlocal DisableDelayedExpansion
 cd /d "%~dp0"
-if not defined ANDROID_HOME if defined ANDROID_SDK_ROOT set "ANDROID_HOME=%ANDROID_SDK_ROOT%"
-if not defined ANDROID_HOME set "ANDROID_HOME=%LOCALAPPDATA%\Android\Sdk"
+call "%~dp0setup-android.cmd" --check
+if errorlevel 1 exit /b 1
+set "PATH=%JAVA_HOME%\bin;%ANDROID_HOME%\cmake\3.22.1\bin;%PATH%"
 set "ADB=%ANDROID_HOME%\platform-tools\adb.exe"
 if not exist "%ADB%" (echo Run setup-android.cmd first. & exit /b 1)
 "%ADB%" get-state >nul || goto device_error
@@ -16,7 +17,7 @@ for %%A in (%DEVICE_ABIS:,= %) do if not defined GAME_ABI (
 )
 if not defined GAME_ABI (echo Unsupported device CPU list: %DEVICE_ABIS%. Use an ARM Android phone or an emulator with 32-bit x86 support. & exit /b 1)
 echo Building for %GAME_ABI%...
-call gradlew.bat :app:assembleDebug "-PgameAbi=%GAME_ABI%"
+call gradlew.bat "-Dorg.gradle.java.home=%JAVA_HOME%" :app:assembleDebug "-PgameAbi=%GAME_ABI%"
 if errorlevel 1 exit /b 1
 set "OUTPUT=proj.android\app\build\outputs"
 set "APP_ID=com.iceadventurequest.frosttrail"

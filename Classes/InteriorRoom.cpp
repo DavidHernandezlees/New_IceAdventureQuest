@@ -1,9 +1,7 @@
 #include "InteriorRoom.h"
 #include "InteriorView.h"
 #include "InteriorShop.h"
-#if CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID
-#include "platform/android/jni/JniHelper.h"
-#endif
+#include "Landscape.h"
 #include "HouseShell.h"
 #include "Interface.h"
 #include "RewardStore.h"
@@ -15,13 +13,6 @@ namespace {
 using gameUI::tr;
 const char *themes[]={"roomChalet","roomAurora","roomSakura","roomCoast","roomManor"};
 constexpr int shelfSize=8;
-void allowRotation(bool enabled) {
-#if CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID
-    JniHelper::callStaticVoidMethod("com/iceadventurequest/game/GameActivity","setPetHomeRotation",enabled);
-#else
-    (void)enabled;
-#endif
-}
 const char *styleKeys[] = {"roomPine","roomGlacier","roomEmber","roomLuxe"};
 const Color4F navy(.124f,.195f,.176f,1), teal(.197f,.355f,.30f,1);
 const Color4F paper(.965f,.949f,.910f,1), seafoam(.856f,.87f,.812f,1), white(1,.995f,.976f,1);
@@ -113,20 +104,14 @@ InteriorRoom *InteriorRoom::create(int level,const std::function<void()> &back) 
     room->autorelease();
     room->mapLevel=level;
     room->back=back;
-    // The map uses SHOW_ALL. Expand only this modal to the physical display.
-    auto view=Director::getInstance()->getOpenGLView();
-    room->previousSize=view->getDesignResolutionSize();
-    room->previousPolicy=view->getResolutionPolicy();
     room->setAnchorPoint(Vec2::ZERO);
     room->draft=room->saved();
     room->resize();
     room->listen();
-    auto resize=EventListenerCustom::create(interior::surfaceChanged,[room](EventCustom *event) {
-        event->stopPropagation();
+    auto resize=EventListenerCustom::create(interior::surfaceChanged,[room](EventCustom *) {
         room->resize();
     });
     room->getEventDispatcher()->addEventListenerWithSceneGraphPriority(resize,room);
-    allowRotation(true);
     return room;
 }
 void InteriorRoom::resize() {
@@ -138,29 +123,23 @@ void InteriorRoom::resize() {
     }
     finger=second=pressed=grabbed=touchedRoom=-1;
     gesture=dragging=fromCatalog=swiping=false;
-    auto view=Director::getInstance()->getOpenGLView();
-    const auto frame=view->getFrameSize();
-    if (frame.width>frame.height)
-        view->setDesignResolutionSize(1280,800,ResolutionPolicy::FIXED_HEIGHT);
-    else
-        view->setDesignResolutionSize(720,1280,frame.width*1280>frame.height*720?
-                                      ResolutionPolicy::FIXED_HEIGHT:ResolutionPolicy::FIXED_WIDTH);
-    const auto size=view->getDesignResolutionSize();
-    safe=view->getSafeAreaRect();
-    setPosition(Vec2::ZERO);
+    // The map is centered in the landscape design area. Offset this child
+    // to the physical lower-left corner so the room, its safe area, and
+    // convertToNodeSpace() all share full-screen coordinates.
+    auto director=Director::getInstance();
+    const auto size=director->getVisibleSize();
+    safe=director->getSafeAreaRect();
+    setPosition({landscape::centerX-size.width*.5f,landscape::centerY-size.height*.5f});
     setContentSize(size);
     display={0,0,size.width,size.height};
     planImage=nullptr;
     render();
 }
 void InteriorRoom::onExit() {
-    allowRotation(false);
     planImage=nullptr;
     releaseFrontRoom();
     interior::releaseFurniturePages(true);
     ui::Layout::onExit();
-    auto view=Director::getInstance()->getOpenGLView();
-    view->setDesignResolutionSize(previousSize.width,previousSize.height,previousPolicy);
 }
 void InteriorRoom::home() {
     draft=saved();
@@ -454,11 +433,8 @@ void InteriorRoom::drawPlan() {
             auto lock=Node::create();tint->addChild(lock);
             lock->setScale(radius/162.f);
             padlock(lock);
-            // Portrait leaves just the edge of each adjacent preview visible.
-            const float available=i<0?carousel.x-safe.getMinX():safe.getMaxX()-carousel.x;
-            if (i==0 || carousel.spacing+.46f*radius<=available)
-                caption(lock,tr("level")+" "+std::to_string(ice::roomSpecs[id].clearLevel),
-                        31,0,-55,209)->enableOutline(blueEdge,3);
+            caption(lock,tr("level")+" "+std::to_string(ice::roomSpecs[id].clearLevel),
+                    31,0,-55,209)->enableOutline(blueEdge,3);
         }
     }
     movePlan(0);
@@ -493,8 +469,11 @@ void InteriorRoom::drawPlan() {
         caption(controls,clearLabel(focusRoom),34,360,y+5,322)->enableOutline(Color4B(46,68,93,255),3);
     }
 }
+float InteriorRoom::headerInset() const {
+    return std::max(0.f,safe.size.width/(2*controls->getScale())-376);
+}
 void InteriorRoom::header(bool compact) {
-    const float inset=std::max(0.f,safe.size.width/(2*controls->getScale())-376);
+    const float inset=headerInset();
     if (overview) {
         auto cache=SpriteFrameCache::getInstance();
         cache->addSpriteFramesWithFile("images/img_new.plist");
@@ -525,7 +504,7 @@ void InteriorRoom::header(bool compact) {
     caption(controls,std::to_string(market::wallet().gold),27,638+inset,top+48,110,Color3B(255,220,110));
 }
 void InteriorRoom::roomControls() {
-    const float scale=std::min(.95f,std::min(safe.size.width/752,safe.size.height/900));
+    const float scale=std::min(1.f,std::min(safe.size.width/752,safe.size.height/760));
     controls->setScale(scale);
     controls->setPosition(safe.getMidX()-360*scale,safe.getMinY()+16*scale);
     top=safe.size.height/scale-128;
@@ -546,7 +525,8 @@ void InteriorRoom::popup(float w,float h) {
                        (pieces[selected]->getPosition()+box.origin)*scale;
         focus={pos.x,pos.y,pos.x+box.size.width*scale,pos.y+box.size.height*scale};
     }
-    const auto card=interior::popup(safe.size.width,safe.size.height,w,h,model?&focus:nullptr);
+    const auto card=interior::popup(safe.size.width,safe.size.height,w,h,model?&focus:nullptr,
+                                    page==Catalog || page==Ideas);
     popupRect={safe.getMinX()+card.x,safe.getMinY()+card.y,w*card.scale,h*card.scale};
     controls->setPosition(popupRect.origin);
     controls->setScale(card.scale);
@@ -613,7 +593,7 @@ void InteriorRoom::render() {
         drawPlan();
         return;
     }
-    // Use the same framing as the front-view Lounge preview in both orientations.
+    // The model lounge and the editable rooms use the same fixed camera.
     const auto frame=interior::frontFrame(display.size.width,display.size.height);
     scene=Node::create();
     scene->setScale(frame.scale);
@@ -644,7 +624,12 @@ Vec2 InteriorRoom::controlPoint(Vec2 p) const {
 bool InteriorRoom::overControls(Vec2 point) const {
     if (page!=Room) return popupRect.containsPoint(point);
     const auto at=controlPoint(point);
-    return Rect(0,0,720,94).containsPoint(at) || at.y>top;
+    // Leave exposed wall between the two corner panels available to tap.
+    const float inset=headerInset();
+    return Rect(0,0,720,94).containsPoint(at) ||
+           Rect(-inset,top+3,365,90).containsPoint(at) ||
+           Rect(510+inset,top+21,189,54).containsPoint(at) ||
+           (!histories[roomId].empty() && Rect(389+inset,top+18,100,60).containsPoint(at));
 }
 void InteriorRoom::shop(bool picks) {
     if (!picks) {related.clear();relatedPiece=-1;}

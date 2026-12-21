@@ -1,9 +1,34 @@
 @echo off
-setlocal
+setlocal DisableDelayedExpansion
 if not defined ANDROID_HOME if defined ANDROID_SDK_ROOT set "ANDROID_HOME=%ANDROID_SDK_ROOT%"
 if not defined ANDROID_HOME set "ANDROID_HOME=%LOCALAPPDATA%\Android\Sdk"
+set "ANDROID_SDK_ROOT=%ANDROID_HOME%"
+
+rem Pin the Gradle launcher and its daemon to the same Java 8 JDK.
+set "BUILD_JDK=%JAVA8_HOME%"
+if not defined BUILD_JDK set "BUILD_JDK=%JAVA_HOME%"
+if not defined BUILD_JDK for %%J in (javac.exe) do if not "%%~$PATH:J"=="" for %%D in ("%%~dp$PATH:J..") do set "BUILD_JDK=%%~fD"
+if not defined BUILD_JDK goto bad_jdk
+if not exist "%BUILD_JDK%\bin\java.exe" goto bad_jdk
+if not exist "%BUILD_JDK%\bin\javac.exe" goto bad_jdk
+"%BUILD_JDK%\bin\javac.exe" -version 2>&1 | findstr /L /B /C:"javac 1.8." >nul
+if errorlevel 1 goto bad_jdk
+echo Gradle JDK: "%BUILD_JDK%"
+echo Android SDK: "%ANDROID_HOME%"
+
+rem A complete SDK works offline, even without an installed sdkmanager.
+call :check_components
+if not errorlevel 1 goto ready
+if /i "%~1"=="--check" goto missing
+
+rem Modern Android SDK tools use a separate JVM during installation only.
+if not defined SDKMANAGER_JAVA_HOME if exist "%ProgramFiles%\Android\Android Studio\jbr\bin\java.exe" set "SDKMANAGER_JAVA_HOME=%ProgramFiles%\Android\Android Studio\jbr"
+if defined SDKMANAGER_JAVA_HOME set "JAVA_HOME=%SDKMANAGER_JAVA_HOME%"
 if defined JAVA_HOME set "PATH=%JAVA_HOME%\bin;%PATH%"
-where java.exe >nul 2>nul || (echo Install JDK 21, then reopen this terminal. & exit /b 1)
+if defined JAVA_HOME if not exist "%JAVA_HOME%\bin\java.exe" goto sdk_java_error
+where java.exe >nul 2>nul || goto sdk_java_error
+java.exe -version 2>&1 | findstr /L /C:"1.8.0_" >nul
+if not errorlevel 1 goto sdk_java_error
 set "SDKMANAGER=%ANDROID_HOME%\cmdline-tools\latest\bin\sdkmanager.bat"
 if exist "%SDKMANAGER%" goto install
 for /d %%D in ("%ANDROID_HOME%\cmdline-tools\*") do if exist "%%~fD\bin\sdkmanager.bat" set "SDKMANAGER=%%~fD\bin\sdkmanager.bat"
@@ -13,13 +38,37 @@ powershell.exe -NoProfile -Command "$ErrorActionPreference = 'Stop'; [Net.Servic
 if errorlevel 1 exit /b 1
 set "SDKMANAGER=%ANDROID_HOME%\cmdline-tools\12.0\bin\sdkmanager.bat"
 :install
-echo Android SDK location: "%ANDROID_HOME%"
-call "%SDKMANAGER%" "--sdk_root=%ANDROID_HOME%" --include_obsolete "platform-tools" "platforms;android-29" "build-tools;34.0.0" "cmake;3.22.1" "ndk;19.2.5345600"
+call "%SDKMANAGER%" "--sdk_root=%ANDROID_HOME%" --include_obsolete "platform-tools" "platforms;android-29" "build-tools;30.0.3" "cmake;3.22.1" "ndk;19.2.5345600"
 if errorlevel 1 exit /b 1
-for %%F in ("platform-tools\adb.exe" "platforms\android-29\android.jar" "build-tools\34.0.0\aapt2.exe" "cmake\3.22.1\bin\cmake.exe" "ndk\19.2.5345600\source.properties") do (
+call :check_components
+if errorlevel 1 goto missing
+
+:ready
+if /i "%~1"=="--check" (
+    endlocal & set "JAVA_HOME=%BUILD_JDK%" & set "ANDROID_HOME=%ANDROID_HOME%" & set "ANDROID_SDK_ROOT=%ANDROID_HOME%"
+    exit /b 0
+)
+echo Android SDK setup complete. Enable USB debugging on your phone and run run-android.cmd.
+exit /b 0
+
+:check_components
+for %%F in ("platform-tools\adb.exe" "platforms\android-29\android.jar" "build-tools\30.0.3\aapt2.exe" "cmake\3.22.1\bin\cmake.exe" "cmake\3.22.1\bin\ninja.exe" "ndk\19.2.5345600\source.properties") do (
     if not exist "%ANDROID_HOME%\%%~F" (
-        echo Missing SDK component: %%~F. Run setup again and accept the requested SDK licenses.
+        set "MISSING=%%~F"
         exit /b 1
     )
 )
-echo Android SDK setup complete. Enable USB debugging on your phone and run run-android.cmd.
+exit /b 0
+
+:missing
+echo Missing SDK component: %MISSING%. Run setup-android.cmd and accept the SDK licenses.
+exit /b 1
+
+:bad_jdk
+echo Set JAVA8_HOME or JAVA_HOME to a 64-bit JDK 8 folder containing bin\javac.exe.
+exit /b 1
+
+:sdk_java_error
+echo Use Android Studio's SDK Manager or set SDKMANAGER_JAVA_HOME to a JDK 17+ folder to install missing SDK packages.
+echo Keep JAVA8_HOME set to the JDK 8 folder for Gradle.
+exit /b 1

@@ -1,6 +1,7 @@
 #include "GameScene.h"
 #include "RewardStore.h"
 #include "Interface.h"
+#include "Landscape.h"
 #include "MainMenuScene.h"
 #include "editor-support/cocostudio/ActionTimeline/CSLoader.h"
 #include "editor-support/cocostudio/ActionTimeline/CCActionTimeline.h"
@@ -14,6 +15,23 @@ USING_NS_CC;
 using ice::Power;
 namespace {
 constexpr float meterStarScale = .68f;
+constexpr float dialX = 160.f;
+constexpr float toolsX = landscape::width - dialX;
+constexpr float boardExtent = 644.f;
+
+// Center the artwork inside a Studio dialog, excluding its empty margins.
+// Keeping each subtree intact also preserves button hit tests and timelines.
+void placeDialog(Node *panel, float sourceCenterY, float scale) {
+    panel->setScale(scale);
+    panel->setPosition(landscape::centerX - 360.f * scale,
+                       landscape::centerY - sourceCenterY * scale);
+}
+
+void wrapText(Label *text, float width, float height) {
+    text->setOverflow(Label::Overflow::SHRINK);
+    text->setDimensions(width, height);
+    text->setAlignment(TextHAlignment::CENTER, TextVAlignment::CENTER);
+}
 
 ParticleSystemQuad *starParticles(Node *parent, const char *file, Vec2 position) {
     auto particles = ParticleSystemQuad::create(file);
@@ -77,56 +95,64 @@ GameScene *GameScene::createStage(int n) {
 bool GameScene::start(int n) {
     if (!Scene::init())
         return false;
+    canvas = landscape::attach(this);
     stage = n;
     auto seed = unsigned(std::chrono::steady_clock::now().time_since_epoch().count());
     game.reset(new ice::Puzzle(gameUI::levelAt(n), seed));
     gameUI::music(false);
     auto layout = CSLoader::createNode("dialog/GameScene.csb");
-    addChild(layout);
+    canvas->addChild(layout);
     auto background = static_cast<Sprite *>(layout->getChildByName("bg"));
     background->setTexture(gameUI::boardBackground(n));
+    background->getChildByName("game_1_202")->setVisible(false);
+    landscape::cover(background);
     layout->getChildByName("btn_skip")->setVisible(false);
     layout->getChildByName("lbl_coin")->setVisible(false);
     hud = layout->getChildByName("top_bar");
     initScoreMeter();
     displayedGoals = game->objectives;
-    // The CSB reserves two rows even for a single objective. Center the
-    // icon/count pairs together in the left panel, clear of the moves dial.
+    // A second row keeps even four goal counters within the narrow frame.
     auto targets = hud->getChildByName("TargetNodeBox");
     int count = static_cast<int>(displayedGoals.size());
-    targets->setPosition(118, 1205);
-    targets->setScale(count == 4 ? .64f : count == 3 ? .86f : 1.04f);
+    targets->setPosition(dialX, 169);
+    targets->setScale(count > 2 ? .68f : count == 2 ? .86f : 1.04f);
     for (int i = 0; i < count; ++i) {
         auto slot = targets->getChildByName(StringUtils::format("Target%d", i + 1));
         slot->setScale(1);
-        if (count == 4) slot->setPosition(i%2 ? 76 : -76, i<2 ? 70 : -32);
-        else slot->setPosition((i - (count-1)*.5f) * (count == 3 ? 84 : 98), 19);
+        if (count > 2)
+            slot->setPosition(count == 3 && i == 2 ? 0 : i%2 ? 51 : -51, i<2 ? 26 : -80);
+        else slot->setPosition((i - (count-1)*.5f) * 84, 0);
     }
+    wrapText(gameUI::label(hud, gameUI::tr("goal"), 25, dialX, count > 2 ? 235 : 226), 134, 34);
     controls = layout->getChildByName("bottom_bar");
-    controls->setPositionY(22);
+    controls->setPosition(Vec2::ZERO);
     const auto &wallet = market::wallet();
     auto pet = gameUI::makePenguin(wallet.pet);
     gameUI::setPenguinHat(pet, wallet.hats[wallet.pet]);
-    pet->setScale(.39f);
+    pet->setScale(.30f);
+    controls->getChildByName("pet_pos")->setPosition(toolsX, 349);
     controls->getChildByName("pet_pos")->addChild(pet);
     pet->setAnimation(0, "idle1", true);
     const char *icons[]={"Item_1.png","Item_2.png","Item_line.png","Item_3.png"};
     for (int i=0; i<4; ++i) {
         auto node=controls->getChildByName(StringUtils::format("booster%d",i+1));
+        node->setPosition(toolsX + (i%2 ? 60 : -60), 271 - (i/2) * 120);
         auto button=static_cast<ui::Button *>(node->getChildByName("btn"));
         static_cast<Sprite *>(button->getChildByName("icon"))->setSpriteFrame(
             std::string("images/plist/img_atlas2/")+icons[i]);
         button->getChildByName("Image_1")->setVisible(false);
         auto count = button->getChildByName("lbl_count");
         auto badge = button->getChildByName("count_bg");
+        count->setPosition(111, 17);
         badge->setPosition(count->getPosition());
         badge->setVisible(true);
         button->addClickEventListener([this,i](Ref *) { chooseBooster(i); });
     }
-    // Keep hints above the booster slots, clear of the pet on the left.
-    boosterHint = gameUI::label(controls, "", 25, 450, 190);
+    boosterHint = gameUI::label(controls, "", 23, toolsX, 57);
+    wrapText(boosterHint, 258, 74);
     boosterHint->enableOutline(Color4B(20, 41, 83, 255), 3);
     auto pause = static_cast<ui::Button *>(controls->getChildByName("btn_setting"));
+    pause->setPosition(Vec2(1200, 644));
     pause->addClickEventListener([this](Ref *) { if (!busy && !modal) dialog(false); });
 
     firstColumn = game->width;
@@ -140,12 +166,12 @@ bool GameScene::start(int n) {
     }
     visibleColumns = right - firstColumn + 1;
     visibleRows = lastRow - top + 1;
-    // MatchGameLayer scales its 75-pixel cells by the larger active dimension.
-    const float scale[] = {0, 1.5f, 1.5f, 1.5f, 1.4f, 1.4f, 1.25f, 1.1f, 1.05f, 1.03f, 1.01f};
-    cell = 75 * scale[std::max(visibleColumns, visibleRows)];
+    // Preserve square cells for the whole campaign, including tall 9x10 boards.
+    cell = std::min(112.5f, boardExtent / std::max(visibleColumns, visibleRows));
     board = Node::create();
-    board->setPosition(360 - cell * visibleColumns / 2, 646 - cell * visibleRows / 2);
-    addChild(board);
+    board->setPosition(landscape::centerX - cell * visibleColumns / 2,
+                       landscape::centerY - cell * visibleRows / 2);
+    canvas->addChild(board);
     floor = Node::create();
     board->addChild(floor);
     gems = Node::create();
@@ -159,7 +185,7 @@ bool GameScene::start(int n) {
         if (busy || modal)
             return false;
         idle = 0;
-        touchStart = t->getLocation();
+        touchStart = board->convertToNodeSpace(t->getLocation());
         if (guide && game->tutorial() && !game->tutorial()->guided) {
             game->dismissTutorial();
             refresh();
@@ -173,10 +199,11 @@ bool GameScene::start(int n) {
     touch->onTouchEnded = [this](Touch *t, Event *) {
         if (busy || modal || touched < 0)
             return;
+        const Vec2 touchEnd = board->convertToNodeSpace(t->getLocation());
         if (booster>=0) {
             const int item=booster, index=touched;
             touched=-1;
-            if (cellAt(t->getLocation())!=index || !game->canTargetBooster(item,index)) return;
+            if (cellAt(touchEnd)!=index || !game->canTargetBooster(item,index)) return;
             if (market::change([item](ice::Rewards &r){return r.spendBooster(item);}) &&
                 game->targetBooster(item,index)) {
                 gameUI::effect("Change-Item");
@@ -190,7 +217,7 @@ bool GameScene::start(int n) {
             refresh();
             return;
         }
-        auto d = t->getLocation() - touchStart;
+        auto d = touchEnd - touchStart;
         if (std::max(std::abs(d.x), std::abs(d.y)) > cell * .28f) {
             int offset = std::abs(d.x) > std::abs(d.y) ? (d.x > 0 ? 1 : -1)
                                                        : (d.y > 0 ? -game->width : game->width);
@@ -199,7 +226,7 @@ bool GameScene::start(int n) {
                 swapTiles(touched, dest);
             else
                 select(-1);
-        } else if (cellAt(t->getLocation()) == touched) {
+        } else if (cellAt(touchEnd) == touched) {
             if (selected >= 0 && game->adjacent(selected, touched))
                 swapTiles(selected, touched);
             else
@@ -211,7 +238,7 @@ bool GameScene::start(int n) {
     _eventDispatcher->addEventListenerWithSceneGraphPriority(touch, this);
     auto key = EventListenerKeyboard::create();
     key->onKeyReleased = [this](EventKeyboard::KeyCode k, Event *) {
-        if (getChildByName("costumeUnlock")) return;
+        if (canvas->getChildByName("costumeUnlock")) return;
         if (k != EventKeyboard::KeyCode::KEY_ESCAPE && k != EventKeyboard::KeyCode::KEY_BACK)
             return;
         if (!busy && !modal)
@@ -238,11 +265,12 @@ bool GameScene::start(int n) {
 void GameScene::playBoardEntrance() {
     auto slideIn = [](Node *panel, float offset) {
         Vec2 rest = panel->getPosition();
-        panel->setPosition(rest + Vec2(0, offset));
-        panel->runAction(EaseBackOut::create(MoveTo::create(.48f, rest)));
+        panel->setPosition(rest + Vec2(offset, 0));
+        panel->runAction(EaseSineOut::create(MoveTo::create(.48f, rest)));
     };
-    slideIn(hud, 190.f);
-    slideIn(controls, -210.f);
+    const float offset = landscape::visibleWidth() / 2 - boardExtent / 2;
+    slideIn(hud, -offset);
+    slideIn(controls, offset);
     floor->setCascadeOpacityEnabled(true);
     floor->setOpacity(0);
     floor->runAction(Sequence::create(DelayTime::create(.12f), FadeIn::create(.30f), nullptr));
@@ -300,8 +328,7 @@ void GameScene::update(float dt) {
 Vec2 GameScene::center(int i) const {
     return {(i % game->width - firstColumn + .5f) * cell, (lastRow - i / game->width + .5f) * cell};
 }
-int GameScene::cellAt(const Vec2 &world) const {
-    Vec2 p = board->convertToNodeSpace(world);
+int GameScene::cellAt(const Vec2 &p) const {
     if (p.x < 0 || p.y < 0 || p.x >= visibleColumns * cell || p.y >= visibleRows * cell)
         return -1;
     return (lastRow - int(p.y / cell)) * game->width + firstColumn + int(p.x / cell);
@@ -498,7 +525,24 @@ void drawTargets(Node *box, const std::vector<icequest::Target> &goals) {
 }
 }
 void GameScene::initScoreMeter() {
+    // Reuse the complete ice frame, including its dial and gold trim. Its
+    // packed image has a seven-pixel transparent offset at the lower edge.
+    auto frame = hud->getChildByName("game_bg1_203");
+    frame->setPosition(dialX + 5, landscape::centerY);
+    frame->setRotation(90);
+    frame->setScale(.78f);
+    hud->getChildByName("lbl_level")->setPosition(dialX, 620);
+    hud->getChildByName("Text_3")->setPosition(dialX, 560);
+    hud->getChildByName("lbl_score")->setPosition(dialX, 518);
+    auto limit = gameUI::label(hud, gameUI::tr(game->timed() ? "time" : "moves"),
+                               24, dialX, 481);
+    limit->enableOutline(Color4B(20, 41, 83, 255), 2);
+    wrapText(limit, 134, 32);
     auto bar = hud->getChildByName("score_bar");
+    const Vec2 shift = Vec2(dialX, landscape::centerY) - bar->getPosition();
+    bar->setPosition(bar->getPosition() + shift);
+    auto moves = hud->getChildByName("lbl_move");
+    moves->setPosition(moves->getPosition() + shift);
     auto fill = bar->getChildByName("sprite");
     scoreMask = DrawNode::create();
     auto clip = ClippingNode::create(scoreMask);
@@ -510,6 +554,7 @@ void GameScene::initScoreMeter() {
     for (int i = 1; i <= 3; ++i) {
         auto gray = hud->getChildByName("star_undone" + std::to_string(i));
         auto gold = hud->getChildByName("star_done" + std::to_string(i));
+        gray->setPosition(gray->getPosition() + shift);
         gold->setPosition(gray->getPosition());
         gray->setScale(.63f);
         gold->setScale(meterStarScale);
@@ -572,9 +617,10 @@ void GameScene::showBoosterRefill(int item) {
     const char *tips[] = {"hammerHint", "stripeHint", "bombHint", "rainbowHint"};
     const char *icons[] = {"Item_1_1.png", "Item_2_1.png", "Item_4_1.png", "Item_3_1.png"};
     finishedDialog = false;
-    modal = LayerColor::create(Color4B(7,22,46,180), 720, 1280);
-    addChild(modal, 10);
+    modal = landscape::shade(Color4B(7,22,46,180));
+    canvas->addChild(modal, 10);
     auto panel = CSLoader::createNode("dialog/BoosterBuyDlg.csb");
+    placeDialog(panel, 706, .65f);
     modal->addChild(panel);
     caption(panel, "Text_10", gameUI::tr(names[item]));
     auto example = static_cast<Sprite *>(panel->getChildByName("pic_explain"));
@@ -602,19 +648,27 @@ void GameScene::showBoosterRefill(int item) {
 }
 
 void GameScene::refresh() {
+    // The tutorial has exclusive use of the tools column below the gear.
+    const bool showTools = !game->tutorial();
+    controls->getChildByName("pet_pos")->setVisible(showTools);
+    boosterHint->setVisible(showTools);
     for(int i=0;i<4;++i) {
         auto slot=controls->getChildByName(StringUtils::format("booster%d",i+1));
         int count=market::wallet().boosters[i];
-        slot->setVisible(true);
+        slot->setVisible(showTools);
         auto b=slot->getChildByName("btn");
         b->getChildByName("selected")->setVisible(booster==i);
-        b->getChildByName("icon")->setOpacity(game->tutorial() ? 154 : 255);
-        static_cast<ui::TextBMFont *>(b->getChildByName("lbl_count"))->setString(std::to_string(count));
+        auto badge = static_cast<ui::TextBMFont *>(b->getChildByName("lbl_count"));
+        badge->setString(std::to_string(count));
+        fitValue(badge, 36);
     }
     caption(hud, "lbl_move", std::to_string(game->moves));
     caption(hud, "lbl_score", std::to_string(game->score));
     caption(hud, "lbl_level", gameUI::tr("level") + " " + gameUI::stageLabel(stage));
     caption(hud, "Text_3", gameUI::tr("score"));
+    fitValue(hud->getChildByName("lbl_move"), 94);
+    for (auto name : {"lbl_level", "lbl_score", "Text_3"})
+        fitValue(hud->getChildByName(name), 134);
     refreshHint();
     updateScoreMeter(game->score);
     drawTargets(hud->getChildByName("TargetNodeBox"), displayedGoals);
@@ -625,28 +679,36 @@ void GameScene::refreshHint() {
     const char *tip=booster>=0 ? tips[booster] : power==Power::Row ? "rowHint" :
                     power==Power::Column ? "columnHint" : nullptr;
     boosterHint->setString(tip ? gameUI::tr(tip) : "");
-    const float width=boosterHint->getContentSize().width;
-    boosterHint->setScale(width>470 ? 470/width : 1.f);
 }
 void GameScene::showTutorial() {
     if (guide) { guide->removeFromParent(); guide = nullptr; }
     const auto *step = game->tutorial();
     if (!step) return;
     guide = CSLoader::createNode("dialog/TutorialDlg.csb");
-    addChild(guide, 3);
-    auto panel = guide->getChildByName("label_bg");
+    canvas->addChild(guide, 3);
+    auto panel = static_cast<Sprite *>(guide->getChildByName("label_bg"));
+    panel->setCenterRect(Rect(45, 45, 541, 188));
+    panel->setContentSize(Size(290, 466));
+    panel->setPosition(toolsX, 318);
     auto skip = static_cast<ui::Button *>(panel->getChildByName("btn_skip"));
+    skip->setPosition(Vec2(145, 78));
+    skip->setScale(.42f);
     skip->addClickEventListener([this](Ref *) { game->dismissTutorial(); refresh(); showTutorial(); });
-    panel->getChildByName("tutor_icon_1")->setVisible(true);
-    caption(panel, "label", gameUI::tr(step->text));
+    auto mascot = panel->getChildByName("tutor_icon_1");
+    mascot->setPosition(145, 358);
+    mascot->setVisible(true);
+    panel->getChildByName("label")->setVisible(false);
+    wrapText(gameUI::label(panel, gameUI::tr(step->text), 26, 145, 203,
+                           Color3B(22, 60, 104)), 214, 162);
     caption(skip, "Text_3", gameUI::tr("skip"));
+    fitValue(skip->getChildByName("Text_3"), 384);
     auto hand = step->hand;
     if (!game->legal(hand.first, hand.second)) return;
     Vec2 point = board->convertToWorldSpace(center(hand.first));
-    if (point.y > 640) panel->setPosition(guide->getChildByName("anchor_bottom")->getPosition());
     auto pointer = CSLoader::createNode("dialog/TutorialHand.csb");
     guide->addChild(pointer);
     pointer->setPosition(guide->convertToNodeSpace(point));
+    pointer->setScale(cell / 75.f);
     auto motion = CSLoader::createTimeline("dialog/TutorialHand.csb");
     pointer->runAction(motion);
     int delta = hand.second - hand.first;
@@ -729,23 +791,23 @@ void GameScene::animateCollections(const ice::Wave &wave) {
         }
 
         // Keep the tile in scene space while gravity replaces the board nodes.
-        Vec2 src = convertToNodeSpace(board->convertToWorldSpace(center(event.cell)));
-        Vec2 dst = convertToNodeSpace(slot->convertToWorldSpace(icon->getPosition()));
+        Vec2 src = canvas->convertToNodeSpace(board->convertToWorldSpace(center(event.cell)));
+        Vec2 dst = canvas->convertToNodeSpace(slot->convertToWorldSpace(icon->getPosition()));
         int id = displayedGoals[index].id;
-        Sprite *tile = id <= 6 ? gameUI::picture(this, StringUtils::format("block_%d.png", id-1),
+        Sprite *tile = id <= 6 ? gameUI::picture(canvas, StringUtils::format("block_%d.png", id-1),
                                                   src.x, src.y, cell*.97f) : nullptr;
         if (!tile) {
             tile = Sprite::createWithSpriteFrame(icon->getSpriteFrame());
             tile->setPosition(src);
             tile->setScale(cell*.92f / tile->getContentSize().width);
-            addChild(tile);
+            canvas->addChild(tile);
         }
         tile->setLocalZOrder(4);
         float scale = tile->getScale();
         float endScale = 58.f * box->getScale() / tile->getContentSize().width;
         ccBezierConfig path;
-        path.controlPoint_1 = Vec2(src.x + (src.x < 360 ? 92 : -92), src.y + 125);
-        path.controlPoint_2 = Vec2(dst.x + 65, dst.y - 110);
+        path.controlPoint_1 = Vec2(src.x - 92, std::min(landscape::height - 48, src.y + 125));
+        path.controlPoint_2 = Vec2(dst.x + 110, dst.y + 65);
         path.endPosition = dst;
         // Spread even large blasts over a short interval without delaying input.
         float delay = order++ * std::min(.065f, .24f / wave.collections.size());
@@ -864,10 +926,14 @@ void GameScene::dialog(bool finished) {
     const bool win = finished && game->won();
     finishedDialog = finished;
     if (guide) guide->setVisible(false);
-    modal = LayerColor::create(win ? Color4B(0, 0, 0, 0) : Color4B(7, 22, 46, 180), 720, 1280);
-    addChild(modal, 10);
+    modal = Node::create();
+    canvas->addChild(modal, 10);
+    if (!win) modal->addChild(landscape::shade(Color4B(7,22,46,180)), -1);
     const std::string file = !finished ? "PauseDlg" : win ? "GameWinDlg" : "GameLoseDlg";
     auto layout = CSLoader::createNode("dialog/" + file + ".csb");
+    if (!finished) placeDialog(layout, 605, .82f);
+    else if (win) placeDialog(layout, 696, .58f);
+    else placeDialog(layout, 620, .63f);
     modal->addChild(layout);
     auto bind = [layout](const char *name, const std::function<void()> &action) {
         auto button = static_cast<ui::Button *>(layout->getChildByName(name));
@@ -936,7 +1002,7 @@ void GameScene::dialog(bool finished) {
     playVictoryRide(layout, stars, before, market::wallet().gold - before);
     auto next = static_cast<ui::Button *>(layout->getChildByName("btn_continue"));
     caption(next, "Text_2", gameUI::tr(paid ? "continue" : "retry"));
-    if (!paid) gameUI::label(layout, gameUI::tr("saveError"), 25, 360, 118);
+    if (!paid) wrapText(gameUI::label(layout, gameUI::tr("saveError"), 27, 360, 118), 810, 66);
     bind("btn_continue", [this, paid, bonus, next] {
         if (!paid && !creditWinCoins(bonus)) {
             next->setTouchEnabled(true);
@@ -949,35 +1015,46 @@ void GameScene::dialog(bool finished) {
 }
 
 void GameScene::playVictoryRide(Node *results, int stars, int before, int bonus) {
-    // GameScene.csb places the bonus actor at Node_1. Its Spine clips already
-    // animate the wheel, the turn into profile, and the entire entrance/exit.
+    // Keep the original spacing between the bonus actor and its coin counter.
+    // The Spine clips supply the entrance, turn into profile, and exit.
     auto layout = hud->getParent();
     auto anchor = layout->getChildByName("Node_1");
+    const Vec2 ridePosition(toolsX - 20, 214);
     const auto &wallet = market::wallet();
     auto rider = gameUI::makePenguin(wallet.pet);
     gameUI::setPenguinHat(rider, wallet.hats[wallet.pet]);
-    rider->setPosition(convertToNodeSpace(layout->convertToWorldSpace(anchor->getPosition())));
+    rider->setPosition(ridePosition);
     rider->setScale(.37f);
-    addChild(rider, modal->getLocalZOrder() + 1);
+    canvas->addChild(rider, modal->getLocalZOrder() + 1);
     controls->setVisible(false);
     gameUI::effect("Pop-BonusTime");
 
     rider->setAnimation(0, "collect_show", false);
     auto idle = rider->addAnimation(0, "collect_idle", true);
     auto tally = static_cast<ui::Text *>(layout->getChildByName("lbl_coin"));
-    Vec2 tallyPosition = convertToNodeSpace(layout->convertToWorldSpace(tally->getPosition()));
+    Vec2 tallyPosition = ridePosition + tally->getPosition() - anchor->getPosition();
     tally->retain();
     tally->removeFromParent();
-    addChild(tally, rider->getLocalZOrder() + 1);
+    canvas->addChild(tally, rider->getLocalZOrder() + 1);
     tally->release();
     tally->setPosition(tallyPosition);
     auto skip = static_cast<ui::Button *>(layout->getChildByName("btn_skip"));
-    Vec2 skipPosition = modal->convertToNodeSpace(layout->convertToWorldSpace(skip->getPosition()));
     skip->retain();
     skip->removeFromParent();
     modal->addChild(skip);
     skip->release();
-    skip->setPosition(skipPosition);
+    skip->setPosition(Vec2(landscape::centerX, landscape::centerY));
+    skip->ignoreContentAdaptWithSize(false);
+    caption(skip, "label", gameUI::tr("skip"));
+    auto skipLabel = skip->getChildByName("label");
+    skipLabel->setScale(.82f);
+    fitValue(skipLabel, 220);
+    landscape::followViewport(skip, [skip, skipLabel] {
+        const Size size(landscape::visibleWidth(), landscape::visibleHeight());
+        skip->setContentSize(size);
+        skipLabel->setPosition(size.width * .5f + toolsX - landscape::centerX,
+                               size.height * .5f + 86 - landscape::centerY);
+    });
     skip->setVisible(true);
     skip->addClickEventListener([this, skip](Ref *) {
         skipVictory = true;
@@ -992,7 +1069,7 @@ void GameScene::playVictoryRide(Node *results, int stars, int before, int bonus)
             // Remove the actor after Spine finishes dispatching the event.
             rider->runAction(Sequence::create(CallFunc::create([this, results, stars, before, bonus] {
                 board->setVisible(false);
-                modal->setOpacity(180);
+                modal->addChild(landscape::shade(Color4B(7,22,46,180)), -1);
                 results->setVisible(true);
                 gameUI::effect("Pop-Complete");
                 celebrate(results, hud, stars);

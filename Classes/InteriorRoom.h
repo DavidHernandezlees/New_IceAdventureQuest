@@ -2,7 +2,6 @@
 #include "RoomProjection.h"
 #include "InteriorLayout.h"
 #include "base/CCRefPtr.h"
-#include "platform/CCGLView.h"
 #include "ui/UILayout.h"
 #include <functional>
 
@@ -39,6 +38,7 @@ private:
     void movePlan(float offset);
     void stepPlan(int step);
     void enterPlan(bool openShop);
+    float headerInset() const;
     void header(bool compact=false);
     void roomControls();
     void popup(float w,float h);
@@ -87,8 +87,6 @@ private:
     std::array<cocos2d::Node *,5> circles{};
     float top=0;
     cocos2d::Rect viewportRect,display,safe,popupRect;
-    cocos2d::Size previousSize;
-    ResolutionPolicy previousPolicy=ResolutionPolicy::SHOW_ALL;
 
     ice::PlacedItem originalPiece{ice::Chair,360,112};
     std::string notice;

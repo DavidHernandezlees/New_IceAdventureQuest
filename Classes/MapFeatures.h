@@ -4,12 +4,13 @@
 namespace spine { class SkeletonAnimation; }
 enum class MapPage { Daily, Video, Shop, Coins, Supplies, Pets, Interior };
 
-class MapFeatures : public cocos2d::LayerColor {
+class MapFeatures : public cocos2d::Node {
 public:
     static MapFeatures *open(MapPage page, int stage, std::function<void()> close);
     void back();
 private:
     void show(MapPage next);
+    void fitViewport();
     void refresh(float);
     void pets();
     void petAction(int action);
@@ -19,6 +20,7 @@ private:
     void supplies();
     void purchase(int index);
     void note(const std::string &text);
+    cocos2d::Node *shade = nullptr;
     cocos2d::Node *layout = nullptr;
     cocos2d::Label *notice = nullptr;
     spine::SkeletonAnimation *penguin = nullptr;

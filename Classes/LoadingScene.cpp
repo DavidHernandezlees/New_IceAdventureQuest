@@ -1,4 +1,5 @@
 #include "LoadingScene.h"
+#include "Landscape.h"
 #include "Interface.h"
 #include "MainMenuScene.h"
 #include "editor-support/cocostudio/ActionTimeline/CSLoader.h"
@@ -25,7 +26,34 @@ bool LoadingScene::init() {
         return false;
     }
 
-    addChild(layout);
+    auto canvas = landscape::attach(this);
+    auto snow = Sprite::create("images/background/bg_1.jpg");
+    if (snow) {
+        canvas->addChild(snow, -2);
+        landscape::cover(snow);
+    }
+    // Use the original character artwork and progress widgets independently.
+    // The image is cropped only at the sky and snow below the sleigh.
+    canvas->addChild(layout);
+    layout->setAnchorPoint(Vec2::ZERO);
+    layout->setPosition(Vec2::ZERO);
+    layout->setContentSize({landscape::width,landscape::height});
+    if (auto art = layout->getChildByName("loadingScene_1")) {
+        art->setAnchorPoint({.5f,.5f});
+        art->setPosition(308,338);
+        art->setScale(.79f);
+    }
+    for (auto part : {layout->getChildByName("Image_2"), static_cast<Node *>(bar)}) {
+        if (!part) continue;
+        part->setAnchorPoint({.5f,.5f});
+        part->setPosition(940,221);
+        part->setScale(1.12f);
+    }
+    auto logo = gameUI::picture(canvas, "title-logo.png", 940,436,510);
+    if (!logo) {
+        auto heading = gameUI::label(canvas, "Ice Adventure Quest", 46, 940, 436);
+        heading->enableOutline(Color4B(14,89,165,255), 4);
+    }
     bar->setPercent(0.0f);
 
     textures = {
@@ -73,13 +101,13 @@ void LoadingScene::showRetry() {
         Label::createWithSystemFont("Load failed - tap to retry", "sans-serif", 29),
         [this](Ref* sender) {
             static_cast<MenuItem*>(sender)->setEnabled(false);
-            getChildByName("retryMenu")->removeFromParent();
+            landscape::root(this)->getChildByName("retryMenu")->removeFromParent();
             failed = false; // Next update retries the same texture.
         });
     auto menu = Menu::create(button, nullptr);
     menu->setName("retryMenu");
-    menu->setPosition(360.0f, 100.0f);
-    addChild(menu, 1);
+    menu->setPosition(940.0f, 122.0f);
+    landscape::root(this)->addChild(menu, 1);
 }
 
 void LoadingScene::onExit() {

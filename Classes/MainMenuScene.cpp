@@ -1,5 +1,6 @@
 #include "MainMenuScene.h"
 #include "InteriorRoom.h"
+#include "Landscape.h"
 #include "GameScene.h"
 #include "MapFeatures.h"
 #include "RewardStore.h"
@@ -16,9 +17,46 @@
 USING_NS_CC;
 namespace {
 const char *mapFile = "dialog/LevelSelectScene.csb";
-constexpr float viewHeight = 1280;
+constexpr float trailWidth = 720;
 constexpr float baseHeight = 320;
 constexpr int chapterSize = 30;
+
+void arrangeTitle(spine::SkeletonAnimation *cover) {
+    // This skeleton is private to this scene. Spine applies animation offsets
+    // relative to the setup pose, so the original reveal and idle loops still
+    // work after moving the logo and sleigh to opposite sides of the screen.
+    auto logo = cover->findBone("logo")->data;
+    auto sleigh = cover->findBone("x1")->data;
+    logo->x = 275;
+    logo->y = 100;
+    logo->scaleX = logo->scaleY = .93f;
+    sleigh->x = -330;
+    sleigh->y = -126;
+    sleigh->scaleX = sleigh->scaleY = .78f;
+    cover->setBonesToSetupPose();
+    cover->setPosition(landscape::centerX, landscape::centerY);
+    landscape::followViewport(cover, [cover] {
+        // The 798 x 1280 snowfield fills the viewport. Its foreground group
+        // keeps the same size even when more scenery is visible on a tablet.
+        const float scale = std::max(landscape::visibleWidth()/796.f, landscape::visibleHeight()/1278.f);
+        cover->setScale(scale);
+        auto foreground = cover->findBone("xue");
+        foreground->scaleX = foreground->scaleY = 1.f/scale;
+        cover->updateWorldTransform();
+    });
+}
+
+void blockViewport(Node *parent) {
+    auto blocker = ui::Layout::create();
+    blocker->setTouchEnabled(true);
+    blocker->setSwallowTouches(true);
+    parent->addChild(blocker);
+    landscape::followViewport(blocker, [blocker] {
+        const Size size(landscape::visibleWidth(),landscape::visibleHeight());
+        blocker->setContentSize(size);
+        blocker->setPosition({landscape::centerX - size.width/2, landscape::centerY - size.height/2});
+    });
+}
 
 // Keep the first tile on screen at the bottom. Only the cloud end of the trail stretches.
 class MapScrollView final : public ui::ScrollView {
@@ -102,12 +140,13 @@ MainMenuScene *MainMenuScene::world(int stage, int previousStage) {
 
 bool MainMenuScene::initialize(int stage, int previousStage) {
     if (!Scene::init()) return false;
+    canvas = landscape::attach(this);
     gameUI::music(true);
     if (stage) map(stage, previousStage);
     else title();
     auto key = EventListenerKeyboard::create();
     key->onKeyReleased = [this](EventKeyboard::KeyCode k, Event *) {
-        if (getChildByName("costumeUnlock")) return;
+        if (canvas->getChildByName("costumeUnlock")) return;
         if (k != EventKeyboard::KeyCode::KEY_ESCAPE && k != EventKeyboard::KeyCode::KEY_BACK) return;
         if (features) features->back();
         else if (options) closeSettings();
@@ -125,11 +164,11 @@ void MainMenuScene::title() {
     sceneryData = nullptr;
     unschedule(CC_SCHEDULE_SELECTOR(MainMenuScene::refreshWallet));
     scroll = nullptr;
-    removeAllChildren();
+    canvas->removeAllChildren();
     auto cover = spine::SkeletonAnimation::createWithJsonFile(
         "spine/fengmian_logo.json", "spine/fengmian_logo.atlas");
-    cover->setPosition(360, 640);
-    addChild(cover);
+    arrangeTitle(cover);
+    canvas->addChild(cover);
     auto reveal = cover->setAnimation(0, "show", false);
     cover->setAnimation(1, "start", false);
     cover->setTrackCompleteListener(reveal, [cover](spTrackEntry *) {
@@ -138,7 +177,9 @@ void MainMenuScene::title() {
 
     const std::string file = "dialog/FirstScene_0.csb";
     auto layout = CSLoader::createNode(file);
-    addChild(layout);
+    // The Play timeline ends at local (360, 200).
+    layout->setPosition(555, -6);
+    canvas->addChild(layout);
     auto intro = CSLoader::createTimeline(file);
     layout->runAction(intro);
     intro->setAnimationEndCallFunc("active", [intro] { intro->play("last", true); });
@@ -165,9 +206,27 @@ void MainMenuScene::centerOn(int slot) {
     scroll->setInnerContainerPosition({0, -clampf(positionFor(slot).y - viewHeight / 3, 0, limit)});
 }
 
+void MainMenuScene::sizeMap() {
+    // Keep the same map location under the centre of a resized window.
+    if (viewHeight == landscape::visibleHeight()) return;
+    const float oldCenter = viewHeight/2 - scroll->getInnerContainerPosition().y;
+    viewHeight = landscape::visibleHeight();
+    scroll->stopAutoScroll();
+    scroll->setPosition({landscape::centerX-trailWidth/2, landscape::centerY-viewHeight/2});
+    scroll->setContentSize({trailWidth, viewHeight});
+    const int preview = std::min(lastSlot,frontier+4);
+    const float height = std::max(viewHeight, std::floor(positionFor(preview).y) + viewHeight*2/3);
+    scroll->setInnerContainerSize({trailWidth,height});
+    scroll->setInnerContainerPosition({0,-clampf(oldCenter-viewHeight/2,0,height-viewHeight)});
+    // The portrait cloud is taller than the landscape viewport. Keep its
+    // lower edge above the playable route, including the last campaign stop.
+    const float cloudBase = std::max(positionFor(preview).y,positionFor(frontier).y+130.f);
+    fog->setPosition(trailWidth/2,cloudBase+fog->getContentSize().height/2);
+}
+
 void MainMenuScene::map(int stage, int previousStage) {
     scroll = nullptr;
-    removeAllChildren();
+    canvas->removeAllChildren();
     unlocked = gameUI::unlocked();
     stagesBySlot.clear();
     stops.clear();
@@ -196,18 +255,20 @@ void MainMenuScene::map(int stage, int previousStage) {
         cycleHeight += segment->getContentSize().height;
     }
 
+    // Frame the original route with a snowfield and two rails of controls.
+    // No marker is covered by a button, even where the path turns sideways.
+    auto snow = Sprite::create("images/background/bg_1.jpg", Rect(0,590,720,690));
+    canvas->addChild(snow);
+    landscape::cover(snow);
+    for (float x : {20.f, 1020.f})
+        gameUI::panel(canvas,x,38,240,644,Color4F(.025f,.20f,.41f,.48f),44);
     scroll = MapScrollView::create();
     scroll->setDirection(ui::ScrollView::Direction::VERTICAL);
-    scroll->setContentSize({720, 1280});
     scroll->setScrollBarEnabled(false);
-    addChild(scroll);
-    int preview = std::min(lastSlot,frontier + 4);
-    float height = std::max(viewHeight,std::floor(positionFor(preview).y) + viewHeight*2/3);
-    scroll->setInnerContainerSize({720,height});
+    canvas->addChild(scroll);
     auto inner = scroll->getInnerContainer();
     cycles = Node::create();
     inner->addChild(cycles);
-    centerOn(gameUI::mapSlot(stage));
 
     showingCloudPreview = false;
     fog = layout->getChildByName("maplock");
@@ -215,7 +276,9 @@ void MainMenuScene::map(int stage, int previousStage) {
     fog->removeFromParent();
     inner->addChild(fog,3);
     fog->release();
-    fog->setPosition(360,height - fog->getContentSize().height/2 + 100);
+    viewHeight = 0;
+    landscape::followViewport(scroll,[this] { sizeMap(); });
+    centerOn(gameUI::mapSlot(stage));
     fog->setVisible(true);
     fog->setCascadeOpacityEnabled(true);
     fog->setOpacity(255);
@@ -282,12 +345,15 @@ void MainMenuScene::map(int stage, int previousStage) {
 
     overlay = CSLoader::createNode("dialog/LevelSelect.csb");
     for (auto child : overlay->getChildren()) child->setVisible(false);
-    addChild(overlay);
-    for (auto name : {"Image_1_0","Image_1","Image_2"}) {
-        auto panel = static_cast<ui::ImageView *>(overlay->getChildByName(name));
-        panel->setTouchEnabled(false);
-        panel->setVisible(true);
-    }
+    canvas->addChild(overlay);
+    overlay->getChildByName("coin_bar")->setPosition(140,641);
+    overlay->getChildByName("btnDaily")->setPosition(140,468);
+    overlay->getChildByName("btn_onetime")->setPosition(140,312);
+    overlay->getChildByName("btn_video")->setPosition(140,151);
+    overlay->getChildByName("stars_bar")->setPosition(1140,641);
+    overlay->getChildByName("btn_pets")->setPosition(1140,303);
+    overlay->getChildByName("btn_map")->setPosition(1085,115);
+    overlay->getChildByName("btn_setting")->setPosition(1195,115);
     auto bind = [this](Node *parent, const char *id, MapPage page) {
         auto button = static_cast<ui::Button *>(parent->getChildByName(id));
         button->setVisible(true);
@@ -315,7 +381,7 @@ void MainMenuScene::map(int stage, int previousStage) {
     bounceIcon(overlay->getChildByName("btn_onetime"),2.2f);
     bounceIcon(pets,2.6f);
     auto design=InteriorRoom::mapButton([this]{feature(MapPage::Interior);});
-    design->setPosition({pets->getPositionX(),pets->getPositionY()+158.f});
+    design->setPosition({1140,465});
     overlay->addChild(design,1);
     bounceIcon(design,3.2f);
     if (gameUI::mapSlot(unlocked)<6)
@@ -367,7 +433,7 @@ void MainMenuScene::feature(MapPage page) {
             overlay->getChildByName("btn_pets")->getChildByName("reminder")->setVisible(false);
         }
         pauseMap();
-        addChild(features,5);
+        canvas->addChild(features,5);
     }
 }
 
@@ -456,23 +522,28 @@ void MainMenuScene::pauseMap() {
 }
 
 void MainMenuScene::openOverlay() {
-    options = LayerColor::create(Color4B(8,34,57,210),720,viewHeight);
-    addChild(options,5);
+    options = landscape::shade(Color4B(8,34,57,210));
+    canvas->addChild(options,5);
     pauseMap();
-    auto blocker = ui::Layout::create();
-    blocker->setContentSize(options->getContentSize());
-    blocker->setTouchEnabled(true);
-    options->addChild(blocker);
+    blockViewport(options);
 }
 
 void MainMenuScene::showChapters() {
     gameUI::effect("Click-Button");
     openOverlay();
+    gameUI::panel(options,140,70,1000,580,Color4F(.04f,.19f,.35f,.98f));
+    gameUI::label(options,gameUI::tr("map"),45,640,602);
     auto drawer = CSLoader::createNode("dialog/MapDlgNew.csb");
     options->addChild(drawer);
     auto close = static_cast<ui::Button *>(drawer->getChildByName("btn_close"));
+    close->setPosition({1110,614});
     close->addClickEventListener([this](Ref *) { closeSettings(); });
     auto list = static_cast<ui::ScrollView *>(drawer->getChildByName("scroll"));
+    constexpr int columns = 4;
+    constexpr float cellWidth = 240, cellHeight = 224;
+    list->setPosition({160,100});
+    list->setClippingEnabled(true);
+    list->setContentSize({columns*cellWidth,2*cellHeight});
     // Only show chapters with playable entries, plus the next locked chapter.
     std::vector<int> chapters;
     for (auto it = stagesBySlot.begin(); it != stagesBySlot.end();) {
@@ -481,15 +552,18 @@ void MainMenuScene::showChapters() {
         if (it->first > frontier) break;
         it = stagesBySlot.upper_bound((chapter+1)*chapterSize);
     }
-    float height = std::max(viewHeight,210.f*chapters.size());
-    list->setInnerContainerSize({300,height});
+    const auto rows = (chapters.size()+columns-1)/columns;
+    const float height = std::max(list->getContentSize().height,cellHeight*rows);
+    const float left = rows == 1 ? (columns-chapters.size())*cellWidth/2 : 0;
+    const float top = rows == 1 ? height-cellHeight/2 : height;
+    list->setInnerContainerSize({columns*cellWidth,height});
     for (size_t i=0; i<chapters.size(); ++i) {
         int chapter = chapters[i], start = chapter*chapterSize+1;
         auto first = stagesBySlot.lower_bound(start);
         bool available = first->first <= frontier;
         auto row = CSLoader::createNode("dialog/MapNavNode.csb");
         list->getInnerContainer()->addChild(row);
-        row->setPosition(150,120+i*210);
+        row->setPosition(left+(i%columns+.5f)*cellWidth,top-(i/columns+.5f)*cellHeight);
         row->getChildByName("img_lock")->setVisible(!available);
         auto button = static_cast<ui::Button *>(row->getChildByName("btn_mapnav"));
         button->setVisible(available);
@@ -502,9 +576,9 @@ void MainMenuScene::showChapters() {
         auto label = static_cast<ui::Text *>(bar->getChildByName("lbl_starnumber"));
         int entries = int(std::distance(first,stagesBySlot.upper_bound(start+chapterSize-1)));
         label->setString(StringUtils::format("%d/%d",chapterStars[chapter],entries*3));
-        gameUI::label(row,StringUtils::format("%d–%d",start,std::min(lastSlot,start+chapterSize-1)),25,0,85);
+        gameUI::label(row,StringUtils::format("%d-%d",start,std::min(lastSlot,start+chapterSize-1)),25,0,91);
     }
-    list->jumpToTop();
+    list->jumpToBottom();
 }
 
 void MainMenuScene::updateStarBar(Node *bar) {
@@ -524,23 +598,23 @@ void MainMenuScene::updateStarBar(Node *bar) {
 void MainMenuScene::showStarProgress() {
     gameUI::effect("Click-Button");
     openOverlay();
-    gameUI::panel(options,75,460,570,400,Color4F(.04f,.19f,.35f,.98f));
+    gameUI::panel(options,270,150,740,420,Color4F(.04f,.19f,.35f,.98f));
     int claimed = market::wallet().starChests;
     auto chest = Sprite::create("images/new/box/sbox.png");
-    chest->setScale(.55f);
-    chest->setPosition(360,780);
+    chest->setScale(.92f);
+    chest->setPosition(452,414);
     options->addChild(chest);
     int next = (claimed+1)*20;
-    gameUI::label(options,StringUtils::format("%d / %d",totalStars,next),40,360,680);
+    gameUI::label(options,StringUtils::format("%d / %d",totalStars,next),40,452,249);
     if (totalStars >= next)
-        gameUI::button(options,gameUI::tr("claim"),360,595,260,70,[this] {
+        gameUI::button(options,gameUI::tr("claim"),810,415,260,78,[this] {
             int first = RandomHelper::random_int(0,3), second = RandomHelper::random_int(0,3);
             bool awarded = market::change([this,first,second](ice::Rewards &r) {
                 return r.claimStarChest(totalStars,first,second);
             });
             if (!awarded) {
                 if (!options->getChildByName("saveError"))
-                    gameUI::label(options,gameUI::tr("saveError"),25,360,445)->setName("saveError");
+                    gameUI::label(options,gameUI::tr("saveError"),25,640,184)->setName("saveError");
                 return;
             }
             auto bar = overlay->getChildByName("stars_bar");
@@ -549,11 +623,11 @@ void MainMenuScene::showStarProgress() {
             const char *items[] = {"hammer","stripe","bomb","rainbow"};
             std::string rewards = gameUI::tr(items[first])+" +1";
             if (market::wallet().starChests%3==0) rewards += "   "+gameUI::tr(items[second])+" +1";
-            auto receipt = gameUI::label(overlay,rewards,32,360,1118);
+            auto receipt = gameUI::label(overlay,rewards,32,640,651);
             receipt->enableOutline(Color4B(13,42,70,255),3);
             receipt->runAction(Sequence::create(DelayTime::create(1.5f),FadeOut::create(.35f),RemoveSelf::create(),nullptr));
         },true);
-    gameUI::button(options,gameUI::tr("back"),360,505,220,65,[this] { closeSettings(); });
+    gameUI::button(options,gameUI::tr("back"),810,totalStars>=next ? 304 : 360,260,78,[this] { closeSettings(); });
 }
 
 void MainMenuScene::closeSettings() {
@@ -565,42 +639,57 @@ void MainMenuScene::closeSettings() {
 void MainMenuScene::settings() {
     if (options) closeSettings();
     openOverlay();
-    gameUI::label(options, gameUI::tr("settings"), 48, 360, 900);
-    gameUI::button(options, gameUI::tr(gameUI::sound() ? "soundOn" : "soundOff"), 360, 775, 390, 72,
+    gameUI::panel(options,190,125,900,470,Color4F(.04f,.19f,.35f,.98f));
+    gameUI::label(options, gameUI::tr("settings"), 48, 640, 515);
+    gameUI::button(options, gameUI::tr(gameUI::sound() ? "soundOn" : "soundOff"), 415, 335, 320, 80,
                    [this] { gameUI::toggleSound(); settings(); });
-    gameUI::label(options, gameUI::tr("language"), 29, 360, 670);
+    gameUI::label(options, gameUI::tr("language"), 29, 845, 425);
     const char *ids[] = {"en", "zh-Hans", "zh-Hant", "ja"};
     const char *names[] = {"English", "ZH (CN)", "ZH (TW)", "JA"};
     for (int i = 0; i < 4; ++i) {
         std::string id = ids[i];
-        gameUI::button(options, names[i], 248 + (i % 2) * 224, 598 - (i / 2) * 82, 196, 65,
+        gameUI::button(options, names[i], 740 + (i % 2) * 210, 335 - (i / 2) * 110, 190, 80,
                        [this, id] { gameUI::language(id); settings(); }, id == gameUI::lang());
     }
-    gameUI::button(options, gameUI::tr("back"), 360, 410, 270, 72, [this] { closeSettings(); });
+    gameUI::button(options, gameUI::tr("back"), 415, 225, 320, 80, [this] { closeSettings(); });
 }
 
 bool MainMenuScene::playCostumeUnlock(Scene *source) {
-    if (source->getChildByName("costumeUnlock")) return true;
+    auto canvas = landscape::root(source);
+    if (canvas->getChildByName("costumeUnlock")) return true;
     auto save = UserDefault::getInstance();
     int stage = save->getIntegerForKey("original.pendingCostume", 0);
     if (stage < 1 || stage > gameUI::unlocked()) return false;
     int slot = gameUI::mapSlot(stage);
     if (slot < 3 || slot > 8) return false;
 
-    auto overlay = ui::Layout::create();
-    overlay->setContentSize({720, 1280});
-    overlay->setTouchEnabled(true);
-    overlay->setSwallowTouches(true);
-    source->addChild(overlay, 100, "costumeUnlock");
+    auto overlay = Node::create();
+    canvas->addChild(overlay, 100, "costumeUnlock");
+    blockViewport(overlay);
 
     auto trees = spine::SkeletonAnimation::createWithJsonFile("spine/loading.json", "spine/loading.atlas");
-    trees->setPosition(360, 640);
+    trees->setPosition(landscape::centerX, landscape::centerY);
+    trees->setRotation(90);
+    landscape::followViewport(trees,[trees] {
+        trees->setScale(std::max(landscape::visibleWidth()/1280.f, landscape::visibleHeight()/720.f));
+    });
     overlay->addChild(trees, 1);
     auto close = trees->setAnimation(0, "show_1", false);
     trees->setTrackCompleteListener(close, [overlay, trees, stage, slot](spTrackEntry *) {
         overlay->scheduleOnce([overlay, trees, stage, slot](float) {
             const std::string file = "dialog/Level8OpenDlg.csb";
             auto beach = CSLoader::createNode(file);
+            // Keep the animated props and penguin together, but let the
+            // backdrop extend independently behind the entire reveal.
+            auto background = static_cast<Sprite *>(beach->getChildByName("bg_1"));
+            background->retain();
+            background->removeFromParent();
+            overlay->addChild(background);
+            background->release();
+            landscape::cover(background);
+            // Leave headroom for the jump that plays with each new outfit.
+            beach->setScale(.86f);
+            beach->setPosition(landscape::centerX-360*.86f,-156);
             overlay->addChild(beach);
             auto penguin = spine::SkeletonAnimation::createWithJsonFile(
                 "spine/Level8OpenDlg.json", "spine/Level8OpenDlg.atlas");

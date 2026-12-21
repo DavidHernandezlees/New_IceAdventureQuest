@@ -1,39 +1,35 @@
-plugins {
-    id 'com.android.application'
-}
+apply plugin: 'com.android.application'
+
 def supportedAbis = ['arm64-v8a', 'armeabi-v7a', 'x86']
-def requestedAbi = providers.gradleProperty('gameAbi').orNull
+def requestedAbi = findProperty('gameAbi')
 if (requestedAbi && !supportedAbis.contains(requestedAbi)) {
     throw new GradleException("Unsupported gameAbi: ${requestedAbi}")
 }
 
-def adsApp = providers.gradleProperty('admobAppId').orElse('').get()
-def adsUnit = providers.gradleProperty('rewardedAdUnitId').orElse('').get()
-def storeKey = providers.gradleProperty('playBillingPublicKey').orElse('').get()
-def sampleApp = 'ca-app-pub-3940256099942544~3347511713'
-def embedded = providers.gradleProperty('embedGameAssets').isPresent()
-// Mobile Ads 24 requires a newer platform than the standard API 29 build.
-def withAdMob = providers.gradleProperty('withAdMob').map { it.toBoolean() }.orElse(false).get()
+def storeKey = findProperty('playBillingPublicKey') ?: ''
+def embedded = project.hasProperty('embedGameAssets')
+if ((findProperty('withAdMob') ?: 'false').toString().toBoolean()) {
+    throw new GradleException('The AdMob 24 adapter requires a newer Android SDK. Remove withAdMob to build with API 29.')
+}
 
 android {
-    buildFeatures { buildConfig true }
+    compileSdkVersion 29
+    buildToolsVersion '30.0.3'
+    ndkVersion '19.2.5345600'
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
     }
-    namespace 'com.iceadventurequest.game'
-    compileSdk = withAdMob ? 35 : 29
-    ndkVersion '19.2.5345600'
     defaultConfig {
         applicationId 'com.iceadventurequest.frosttrail'
-        minSdk 23
-        targetSdk 28
-        versionCode 27
-        versionName '1.11.0'
+        minSdkVersion 23
+        targetSdkVersion 28
+        versionCode 28
+        versionName '2.0.0'
         buildConfigField 'boolean', 'USE_OBB', (!embedded).toString()
-        manifestPlaceholders = [adsAppId: adsApp ?: sampleApp, gameLabel: 'Ice Adventure Quest 2021']
+        manifestPlaceholders = [gameLabel: 'Ice Adventure Quest']
         buildConfigField 'String', 'BILLING_KEY', groovy.json.JsonOutput.toJson(storeKey)
-        buildConfigField 'String', 'VIDEO_UNIT', groovy.json.JsonOutput.toJson(withAdMob && adsApp ? adsUnit : '')
+        buildConfigField 'String', 'VIDEO_UNIT', '""'
         ndk { abiFilters.addAll(requestedAbi ? [requestedAbi] : supportedAbis) }
         externalNativeBuild {
             cmake { arguments '-DANDROID_STL=c++_static' }
@@ -41,8 +37,6 @@ android {
     }
     buildTypes {
         debug {
-            manifestPlaceholders = [adsAppId: sampleApp]
-            if (withAdMob) buildConfigField 'String', 'VIDEO_UNIT', '"ca-app-pub-3940256099942544/5224354917"'
             if (project.hasProperty('starsPreview')) {
                 applicationIdSuffix '.chalet.stars'
                 manifestPlaceholders.gameLabel = 'Ice Adventure Quest - Stars & Boosters'
@@ -60,8 +54,15 @@ android {
             version '3.22.1'
         }
     }
-    sourceSets.main.java.srcDir(withAdMob ? 'src/admob/java' : 'src/standard/java')
-    if (embedded) sourceSets.main.assets.srcDir rootProject.file('Resources')
+    sourceSets.main.java.srcDir 'src/standard/java'
+    if (embedded) {
+        sourceSets.main.assets.srcDir rootProject.file('Resources')
+    } else {
+        // Each build type has its own game-obb.properties and matching OBB.
+        buildTypes.all { type ->
+            sourceSets.getByName(type.name).assets.srcDir file("$buildDir/generated/obb/$type.name")
+        }
+    }
 }
 
 // Keep only the identity of the matching expansion in the signed APK. The
@@ -69,7 +70,7 @@ android {
 abstract class WriteObbInfo extends DefaultTask {
     @InputFile @PathSensitive(PathSensitivity.NAME_ONLY)
     abstract RegularFileProperty getArchive()
-    @OutputDirectory abstract DirectoryProperty getOutputDir()
+    @OutputFile abstract RegularFileProperty getInfoFile()
 
     @TaskAction void writeInfo() {
         File obb = archive.get().asFile
@@ -79,28 +80,26 @@ abstract class WriteObbInfo extends DefaultTask {
             int count
             while ((count = input.read(buffer)) != -1) hash.update(buffer, 0, count)
         }
-        outputDir.file('game-obb.properties').get().asFile.setText(
+        File target = infoFile.get().asFile
+        target.parentFile.mkdirs()
+        target.setText(
             "name=${obb.name}\nsize=${obb.length()}\nsha256=${hash.digest().encodeHex()}\n", 'UTF-8')
     }
 }
 
-androidComponents {
-    onVariants(selector().all()) { variant ->
-        def cap = variant.name.capitalize()
-        // A file-only incremental change can leave a 100 MB hole in a signed
-        // APK. Changing the delivery mode must force a fresh packaging pass.
-        tasks.matching { it.name == "package${cap}" }.configureEach {
-            inputs.property('gameAssetDelivery', embedded ? 'embedded' : 'obb')
-        }
-        if (embedded) return
-        def filename = variant.applicationId.zip(variant.outputs.first().versionCode) { id, version ->
-            "main.${version}.${id}.obb".toString()
-        }
+android.applicationVariants.all { variant ->
+    def cap = variant.name.capitalize()
+    tasks.matching { it.name == "package$cap" }.configureEach {
+        inputs.property('gameAssetDelivery', embedded ? 'embedded' : 'obb')
+    }
+    if (!embedded) {
+        def variantName = variant.name
+        def filename = "main.${variant.versionCode}.${variant.applicationId}.obb"
         def obb = tasks.register("package${cap}Obb", Zip) {
             from(rootProject.file('Resources'))
-            destinationDirectory.set(layout.buildDirectory.dir("outputs/obb/${variant.name}"))
+            destinationDirectory.set(file("$buildDir/outputs/obb/$variantName"))
             archiveFileName.set(filename)
-            // Cocos reads media by file descriptor and offset into the archive.
+            // Cocos reads music and sound effects by file offset.
             entryCompression = ZipEntryCompression.STORED
             preserveFileTimestamps = false
             reproducibleFileOrder = true
@@ -108,15 +107,13 @@ androidComponents {
         }
         def info = tasks.register("write${cap}ObbInfo", WriteObbInfo) {
             archive.set(obb.flatMap { it.archiveFile })
+            infoFile.set(file("$buildDir/generated/obb/$variantName/game-obb.properties"))
         }
-        variant.sources.assets.addGeneratedSourceDirectory(info) { it.outputDir }
+        variant.mergeAssetsProvider.configure { dependsOn(info) }
     }
 }
+
 dependencies {
     implementation project(':cocos-android')
-    if (withAdMob) {
-        implementation 'com.google.android.gms:play-services-ads:24.9.0'
-        implementation 'com.google.android.ump:user-messaging-platform:4.0.0'
-    }
     implementation 'com.android.billingclient:billing:8.0.0'
 }

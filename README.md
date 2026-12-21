@@ -1,4 +1,6 @@
-# Ice Adventure Quest
+# Ice Adventure Quest 2.0
+
+Android supports both landscape orientations throughout the game. Windows opens at 1152 × 648. The common 1280 × 720 play area stays centered on wider phones and taller tablets. Extra screen space shows scenery, and puzzle cells stay square.
 
 The online game backend uses Node.js, Express and MySQL. [Backend setup and API](backend/README.md).
 
@@ -45,11 +47,11 @@ Open the map from the pause menu or from the title after clearing level 1. The m
 | --- | --- |
 | Pet home | Swipe through the circular room previews and tap the center to enter. Locked rooms show the level to clear. |
 | Daily bonus | Starting at level 5, claim once per local calendar day. The seven days give 100 coins, a hammer, a stripe, 300 coins, a bomb, a rainbow and 500 coins. Today’s prize is visible while future gifts stay wrapped. After collection a check appears and the button counts down to local midnight. Missing a day restarts the sequence. |
-| Watch Video | In the Android AdMob build, finish a rewarded ad to receive 100 coins. The next reward becomes available one hour later. |
+| Watch Video | Hidden in the SDK 29 build. The optional video adapter source is included. |
 | Shop | Buy food, soap and board boosters with earned coins under **Supplies**. The two one-time Play bundles include gold plus hammers, stripes and bombs. The coin counter’s **+** opens the six coin packs. |
 | Pets | Open the pet room at level 6. The other four penguins open at map levels 31, 61, 91 and 121. Feed and wash them to earn smiles. Leveling up unlocks additional headwear. Tap the dress button to cycle accessories. |
 
-### Pet Home 1.11.0
+### Pet Home
 
 Select **Pet home** above Pets on the campaign map. The House Plan centers the selected room on the screen. The color previews show each room’s saved furniture against a blurred grayscale front view of the starter Lounge in Natural oak. The backdrop stays separate from your saved rooms. A gold rim marks the selected room. Swipe horizontally or tap the arrows to center a room. Tap the center or **Enter room** to open it. The lounge opens first. Each padlock shows the level to clear.
 
@@ -69,7 +71,7 @@ The room opens in a fixed front view. Rugs, wall art, furniture surfaces and flo
 
 Tap a piece to highlight its outline and open a small popup next to it. Tap a finish to preview it. Choose **Arrange** to resize, flip, rotate, copy or put away the piece, or select **Recommended** for matching furniture. Drag a piece to move it. The popup hides during the drag and reappears at the new position. Valid moves and adjustments to an existing piece save immediately. Close the popup and tap **Undo** to reverse one.
 
-Tap a different piece to switch directly to it. Tap empty space, the close button or Android Back to dismiss the popup and discard an unconfirmed preview. Turning the phone keeps the selection and preview, repositions the popup and cancels any unfinished drag. Leaving Pet Home restores portrait mode.
+Tap a different piece to switch directly to it. Tap empty space, the close button or Android Back to dismiss the popup and discard an unconfirmed preview. Resizing keeps the selection and preview, repositions the popup and cancels any unfinished drag. Leaving Pet Home keeps the map in landscape.
 
 Tap an empty wall or floor to see four suggestions and six wall finishes. **Wallpaper** lets you preview five free patterns or return to the original wall. **Room styles** lets you keep your layout or preview a furnished one. Opening a popup leaves the camera in place.
 
@@ -91,9 +93,7 @@ A new wallet starts with 1,000 coins, three hammers, one cross blast, three bomb
 
 ### Android store configuration
 
-The standard Android build uses API 29 and keeps Play Billing. It hides **Watch Video** because the current Google Mobile Ads libraries require a newer compile SDK. To include rewarded ads, install Android SDK Platform 35 alongside Platform 29 and run `.\gradlew.bat :app:assembleDebug -PwithAdMob=true`. You can also set `withAdMob=true` in your local Gradle properties for Android Studio and `run-android.cmd`. This option compiles the app against API 35. Both builds keep minSdk 23 and targetSdk 28.
-
-AdMob debug builds use Google’s rewarded test ad. For a release, set `admobAppId` and `rewardedAdUnitId` in your local Gradle properties and configure privacy messages in AdMob. The video screen offers privacy options where required. The ad reward is delivered by the SDK’s earned-reward callback.
+The SDK 29 build includes Play Billing and hides **Watch Video**. The optional AdMob adapter is kept under `proj.android/app/src/admob/` for future development. Its current SDK needs a newer compile API, so keep `withAdMob` unset. The APK uses the standard adapter in `src/standard/`.
 
 To test paid items on Google Play, configure the app package `com.iceadventurequest.frosttrail`, copy its base64 licensing public key into the Gradle property `playBillingPublicKey`, and activate these one-time products in Play Console. Provide a backwards-compatible **Buy** option for each. Prices come from Play in the player’s currency.
 
@@ -105,18 +105,28 @@ To test paid items on Google Play, configure the app package `com.iceadventurequ
 
 This implementation verifies Play signatures locally and records the purchase token with its reward before acknowledging or consuming it. A publisher backend can add server-side verification and cross-device wallet sync. The coin-priced supplies shop works offline on Android and Windows.
 
+## Customize Cocos2d-x
+
+Clone the full repository with `git clone https://github.com/DavidHernandezlees/New_IceAdventureQuest.git`. The engine and game assets are tracked in the same repository. No separate Cocos installation is needed.
+
+- Edit gameplay, landscape layout and scenes under `Classes/`. The shared design area is defined in `Classes/Landscape.h`.
+- Edit the engine in `engine/cocos/`. The root `CMakeLists.txt` builds this source into the game. When adding a new C++ translation unit, include it in the appropriate CMake source list.
+- Edit the Android Java bridge in `engine/cocos/platform/android/java/src/org/cocos2dx/lib/`. The `:cocos-android` module compiles these sources directly. The game activity is in `proj.android/app/src/main/java/`.
+- The bundled third-party libraries under `engine/external/` include prebuilt platform binaries. Keep the matching headers, ABI and licenses when updating a dependency.
+
 ## Edit and build for Android on Windows 11
 
-1. Extract the ZIP to a short path, for example `C:\src\IceAdventureQuest`. Open the folder containing `settings.gradle` in **Android Studio**. You can edit the same folder in VS Code.
-2. Install a 64-bit **JDK 21** and select it as the Gradle JDK in Android Studio. For the terminal scripts, set `JAVA_HOME` to the JDK folder or put its `bin` directory on PATH.
+1. Use a short checkout path such as `C:\src\New_IceAdventureQuest`. Open the folder containing `settings.gradle` in Android Studio or VS Code. The command-line wrapper is sufficient to build.
+2. Set `JAVA_HOME` to a 64-bit **JDK 8 (1.8)** and select that JDK for Gradle in Android Studio. The Windows scripts also accept `JAVA8_HOME` as an override. Only the SDK installer may need a newer JVM. The setup script detects Android Studio's bundled runtime or accepts `SDKMANAGER_JAVA_HOME`. When all components are already installed, setup skips the SDK installer.
 3. From a PowerShell terminal in the project folder, run `.\setup-android.cmd`. It locates or installs the Android SDK command-line tools and requests the components below. Accept the SDK licenses when prompted. The first setup and dependency download need an internet connection.
 4. Connect one unlocked Android phone with USB debugging enabled and authorize the computer. Run `.\run-android.cmd` in the terminal. It selects the device ABI, builds the standard debug APK (`com.iceadventurequest.frosttrail`) and checks the OBB name, size and SHA-256 against the APK. It then installs the APK, copies the matching OBB and starts the game. Any existing `.resources` preview stays separate. If several devices are connected, set `ANDROID_SERIAL` first.
 
 | Component | Version used |
 | --- | --- |
 | Cocos2d-x | 3.17.2, engine source and platform libraries bundled |
-| Gradle wrapper / Android Gradle Plugin | 8.9 / 8.7.3 |
-| Android compile SDK / Build Tools | 29 / 34.0.0 |
+| Gradle JVM / Java source and target | JDK 8 / 1.8 |
+| Gradle wrapper / Android Gradle Plugin | 6.7.1 / 4.2.2 |
+| Android compile SDK / Build Tools | 29 / 30.0.3 |
 | Android NDK / CMake | 19.2.5345600 (r19c) / 3.22.1 |
 | Android minimum / target API | 23 / 28 |
 
@@ -131,7 +141,7 @@ The normal Android build produces an APK with the program and a matching OBB wit
 | File | Default debug output |
 | --- | --- |
 | Program | `proj.android\app\build\outputs\apk\debug\app-debug.apk` |
-| Game data | `proj.android\app\build\outputs\obb\debug\main.27.com.iceadventurequest.frosttrail.obb` |
+| Game data | `proj.android\app\build\outputs\obb\debug\main.28.com.iceadventurequest.frosttrail.obb` |
 
 Omit `-PgameAbi=arm64-v8a` to include all supported ABIs. The OBB name uses the APK's version code and full application ID. For example, `-PresourcePreview` adds `.resources` to the app ID. Other previews also have their own IDs. Keep the OBB filename generated by Gradle.
 
@@ -140,7 +150,7 @@ Android Studio's **Run** button installs the APK only. To install the default pa
 ```powershell
 $out = "proj.android\app\build\outputs"
 $id = "com.iceadventurequest.frosttrail"
-$file = "main.27.$id.obb"
+$file = "main.28.$id.obb"
 adb install -r "$out\apk\debug\app-debug.apk"
 adb shell mkdir -p "/sdcard/Android/obb/$id"
 adb push "$out\obb\debug\$file" "/sdcard/Android/obb/$id/$file"

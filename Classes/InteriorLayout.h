@@ -21,10 +21,11 @@ inline PlanLayout planLayout(float width,float height,Focus safe) {
     const float halfWidth=std::min(x-safe.left,safe.right-x);
     const float halfHeight=std::min(y-safe.bottom,safe.top-y);
     const float scale=std::min(1.22f,std::min(halfWidth/360,halfHeight/400));
-    const float radius=std::min(halfWidth*.61f,halfHeight*.5f);
-    // Leave a 98-unit gap between the large circle and its smaller
-    // neighbours for the navigation arrows and their touch areas.
-    return {x,y,scale,radius,(1+neighborScale)*radius+98*scale};
+    // Fit both neighbors, including their shadows, even on a 4:3 tablet.
+    // Keep a full touch target in each gap for the navigation arrows.
+    const float gap=98*scale;
+    const float radius=std::min((halfWidth-gap-8*scale)/(1+2*neighborScale),halfHeight*.5f);
+    return {x,y,scale,radius,(1+neighborScale)*radius+gap};
 }
 
 // Popup coordinates are relative to the safe area, in screen units. Keep
@@ -32,24 +33,25 @@ inline PlanLayout planLayout(float width,float height,Focus safe) {
 enum class Side { Below,Above,Right,Left,None };
 struct Popup { float x,y,scale; Side side; };
 constexpr float itemWidth=500, itemHeight=292;
-inline Popup popup(float width,float height,float w,float h,const Focus *item=nullptr) {
+inline Popup popup(float width,float height,float w,float h,const Focus *item=nullptr,bool center=false) {
     const float pad=std::min(18.f,std::min(width,height)*.04f);
     const float limit=std::min((width-2*pad)/w,(height-2*pad)/h);
-    const bool wide=width>height;
     if (!item) {
-        const float scale=std::min(limit,wide?.91f:1.f);
-        return {(width-w*scale)*.5f,pad+(height-h*scale-2*pad)*.10f,scale,Side::None};
+        // Center the catalog and suggestions while leaving both room
+        // edges free for drag-out. Finish previews stay below the walls.
+        const float scale=std::min(limit,1.f);
+        const float y=center ? (height-h*scale)*.5f : pad;
+        return {(width-w*scale)*.5f,y,scale,Side::None};
     }
 
     const float gap=26;
-    const float preferred=std::min(limit,wide?.98f:1.04f);
+    const float preferred=std::min(limit,1.f);
     const float below=(item->bottom-pad-gap)/h, above=(height-item->top-pad-gap)/h;
     const float right=(width-item->right-pad-gap)/w, left=(item->left-pad-gap)/w;
     const float vertical=std::max(below,above), horizontal=std::max(left,right);
-    // Prefer a stable position below in portrait and to the right in
-    // landscape. Use the opposite axis if it fits at a more legible size.
+    // Keep the focus visible. Prefer the longer axis when both fit.
     const bool beside=std::min(preferred,horizontal)>std::min(preferred,vertical) ||
-                      (wide && horizontal>=preferred);
+                      (width>=height && horizontal>=preferred);
     const float available=beside?horizontal:vertical;
     const float scale=std::min(preferred,std::max(available,.82f));
     const float pw=w*scale,ph=h*scale;

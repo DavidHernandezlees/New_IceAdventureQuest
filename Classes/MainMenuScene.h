@@ -17,6 +17,7 @@ class MainMenuScene : public cocos2d::Scene {
     bool initialize(int stage, int previousStage = 0);
     void title();
     void map(int stage, int previousStage = 0);
+    void sizeMap();
     cocos2d::Vec2 positionFor(int slot) const;
     void centerOn(int slot);
     void showChapters();
@@ -27,6 +28,7 @@ class MainMenuScene : public cocos2d::Scene {
     void feature(MapPage page);
     void refreshWallet(float);
     MapFeatures *features = nullptr;
+    cocos2d::Node *canvas = nullptr;
     cocos2d::Node *overlay = nullptr;
     void closeSettings();
     void updateMap();
@@ -44,6 +46,7 @@ class MainMenuScene : public cocos2d::Scene {
     std::map<int, int> stagesBySlot;
     std::vector<cocos2d::Vec2> stops;
     float cycleHeight = 0;
+    float viewHeight = 0;
     int lastSlot = 0;
     int unlocked = 1;
     bool dragging = false;
