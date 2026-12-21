@@ -1,0 +1,13 @@
+Ice Adventure Quest 2.0 | Windows x64 offline emulator kit
+
+1. Use Windows Extract All on the downloaded ZIP. Keep the files together.
+2. Double-click EXTRACT.cmd. Press Enter for C:\IAQ or choose a short writable
+   local parent folder. Use the archive password supplied separately in chat.
+   The included 7-Zip extractor is from www.7-zip.org. See extractor\License.txt.
+3. In IAQ, open PLAY.cmd. Keep this folder outside OneDrive and Program Files.
+   Use an NTFS drive with at least 25 GB free for extraction, builds and saves.
+   No phone, Android Studio installation or Internet connection is needed.
+
+For fast emulation, turn on hardware virtualization (Intel VT-x or AMD-V) in
+firmware and enable Windows Hypervisor Platform in Windows Features. Restart
+Windows if you changed that setting. See IAQ\README-OFFLINE.txt for details.

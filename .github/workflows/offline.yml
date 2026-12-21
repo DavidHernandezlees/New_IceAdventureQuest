@@ -1,0 +1,45 @@
+name: Windows x64 offline transfer
+on:
+  push:
+    branches: ['build/offline-windows-0368d8d']
+    paths: ['.github/workflows/offline.yml', 'offline-kit/**']
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-2025
+    timeout-minutes: 55
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: Fetch the pinned Windows SDK, emulator and Android 10 x86 image
+        run: ./offline-kit/sdk.ps1
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '8'
+      - name: Fetch the Windows Gradle modules for this source revision
+        run: ./offline-kit/prepare.ps1
+      - name: Rebuild x86 from a clean copy using the portable tools and offline cache
+        run: ./offline-kit/test.ps1
+      - name: Package only the portable tools, project, verified APK and game data
+        run: ./offline-kit/pack.ps1
+      - uses: actions/upload-artifact@v6
+        with:
+          name: IceAdventureQuest-Windows-x64-Offline
+          path: ${{ env.IAQ_TEMP }}/deliver/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
