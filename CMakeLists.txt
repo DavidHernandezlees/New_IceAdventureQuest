@@ -1,5 +1,14 @@
 cmake_minimum_required(VERSION 3.10)
 project(IceAdventureQuest LANGUAGES C CXX)
+# NDK r19 lets Clang infer its sysroot. Gradle's CMake 3.10 server reader
+# also needs the path in the target model when it collects native libraries.
+if(ANDROID AND NOT CMAKE_SYSROOT)
+    get_filename_component(ndk_bin "${CMAKE_C_COMPILER}" DIRECTORY)
+    get_filename_component(ndk_llvm "${ndk_bin}" DIRECTORY)
+    if(IS_DIRECTORY "${ndk_llvm}/sysroot")
+        set(CMAKE_SYSROOT "${ndk_llvm}/sysroot")
+    endif()
+endif()
 include(cmake/HouseCatalog.cmake)
 set(COCOS2DX_ROOT_PATH "${CMAKE_CURRENT_SOURCE_DIR}/engine")
 list(APPEND CMAKE_MODULE_PATH "${COCOS2DX_ROOT_PATH}/cmake/Modules")
