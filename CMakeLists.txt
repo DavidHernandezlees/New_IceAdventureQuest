@@ -1,11 +1,11 @@
-cmake_minimum_required(VERSION 3.22)
+cmake_minimum_required(VERSION 3.10)
 project(IceAdventureQuest LANGUAGES C CXX)
 include(cmake/HouseCatalog.cmake)
 set(COCOS2DX_ROOT_PATH "${CMAKE_CURRENT_SOURCE_DIR}/engine")
 list(APPEND CMAKE_MODULE_PATH "${COCOS2DX_ROOT_PATH}/cmake/Modules")
 include(CocosBuildSet)
 add_subdirectory("${COCOS2DX_ROOT_PATH}/cocos" "${ENGINE_BINARY_PATH}/cocos/core")
-if(ANDROID)
+if(ANDROID AND COMMAND target_precompile_headers)
     target_precompile_headers(cocos2d PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${CMAKE_CURRENT_SOURCE_DIR}/cmake/EngineHeaders.h>")
 endif()
 set(GAME_SOURCES Classes/AppDelegate.cpp Classes/Campaign.cpp Classes/Puzzle.cpp Classes/OriginalBoard.cpp Classes/OriginalLevel.cpp Classes/LevelRules.cpp

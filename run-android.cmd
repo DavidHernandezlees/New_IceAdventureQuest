@@ -3,7 +3,7 @@ setlocal DisableDelayedExpansion
 cd /d "%~dp0"
 call "%~dp0setup-android.cmd" --check
 if errorlevel 1 exit /b 1
-set "PATH=%JAVA_HOME%\bin;%ANDROID_HOME%\cmake\3.22.1\bin;%PATH%"
+set "PATH=%JAVA_HOME%\bin;%ANDROID_HOME%\cmake\3.10.2.4988404\bin;%PATH%"
 set "ADB=%ANDROID_HOME%\platform-tools\adb.exe"
 if not exist "%ADB%" (echo Run setup-android.cmd first. & exit /b 1)
 "%ADB%" get-state >nul || goto device_error

@@ -127,8 +127,12 @@ Clone the full repository with `git clone https://github.com/DavidHernandezlees/
 | Gradle JVM / Java source and target | JDK 8 / 1.8 |
 | Gradle wrapper / Android Gradle Plugin | 6.7.1 / 4.2.2 |
 | Android compile SDK / Build Tools | 29 / 30.0.3 |
-| Android NDK / CMake | 19.2.5345600 (r19c) / 3.22.1 |
+| Android NDK / CMake | 19.0.5232133 (r19) / 3.10.2.4988404 |
 | Android minimum / target API | 23 / 28 |
+
+Android uses SDK Manager packages `cmake;3.10.2.4988404` and `ndk;19.0.5232133`, including obsolete packages. Remove an old `cmake.dir` or `ndk.dir` override from `local.properties` if it points elsewhere. The separate Windows desktop build uses the CMake bundled with Visual Studio 2022.
+
+The stock Pet Home data in `content/HouseCatalog.inc` lets CMake 3.10 build without Python. After editing `content/house.json`, the build automatically regenerates the header in the build folder using Python 3. To refresh the checked-in header for offline builds, run `python tools/house/generate_header.py` and commit both content files together.
 
 ### Android APK and game data
 
