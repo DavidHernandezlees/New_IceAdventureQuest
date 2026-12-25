@@ -38,7 +38,7 @@ powershell.exe -NoProfile -Command "$ErrorActionPreference = 'Stop'; [Net.Servic
 if errorlevel 1 exit /b 1
 set "SDKMANAGER=%ANDROID_HOME%\cmdline-tools\12.0\bin\sdkmanager.bat"
 :install
-call "%SDKMANAGER%" "--sdk_root=%ANDROID_HOME%" --include_obsolete "platform-tools" "platforms;android-29" "build-tools;30.0.3" "cmake;3.10.2.4988404" "ndk;19.0.5232133"
+call "%SDKMANAGER%" "--sdk_root=%ANDROID_HOME%" --include_obsolete "platform-tools" "platforms;android-30" "build-tools;30.0.3" "cmake;3.10.2.4988404" "ndk;19.0.5232133"
 if errorlevel 1 exit /b 1
 call :check_components
 if errorlevel 1 goto missing
@@ -57,7 +57,7 @@ if not "%CMAKE_REV%"=="3.10.2" goto bad_cmake
 for %%T in (clang.exe clang++.exe) do (
     "%NDK_DIR%\toolchains\llvm\prebuilt\windows-x86_64\bin\%%T" --version >nul || goto bad_compiler
 )
-echo Found SDK 29, NDK r19, CMake 3.10.2 and Ninja.
+echo Found SDK 30, NDK r19, CMake 3.10.2 and Ninja.
 if /i "%~1"=="--check" (
     endlocal & set "JAVA_HOME=%BUILD_JDK%" & set "ANDROID_HOME=%ANDROID_HOME%" & set "ANDROID_SDK_ROOT=%ANDROID_HOME%"
     exit /b 0
@@ -66,7 +66,7 @@ echo Android SDK setup complete. Enable USB debugging on your phone and run run-
 exit /b 0
 
 :check_components
-for %%F in ("platform-tools\adb.exe" "platforms\android-29\android.jar" "build-tools\30.0.3\aapt2.exe" "cmake\3.10.2.4988404\bin\cmake.exe" "cmake\3.10.2.4988404\bin\ninja.exe" "ndk\19.0.5232133\source.properties") do (
+for %%F in ("platform-tools\adb.exe" "platforms\android-30\android.jar" "build-tools\30.0.3\aapt2.exe" "cmake\3.10.2.4988404\bin\cmake.exe" "cmake\3.10.2.4988404\bin\ninja.exe" "ndk\19.0.5232133\source.properties") do (
     if not exist "%ANDROID_HOME%\%%~F" (
         set "MISSING=%%~F"
         exit /b 1

@@ -5,7 +5,7 @@ def androidEngine = rootProject.file('engine/cocos/platform/android')
 def toolchain = rootProject.ext.iaqAndroid
 
 android {
-    compileSdkVersion toolchain.sdk
+    compileSdkVersion toolchain.compileSdk
     buildToolsVersion toolchain.buildTools
     ndkVersion toolchain.ndk
     defaultConfig { minSdkVersion toolchain.minSdk }

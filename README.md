@@ -47,7 +47,7 @@ Open the map from the pause menu or from the title after clearing level 1. The m
 | --- | --- |
 | Pet home | Swipe through the circular room previews and tap the center to enter. Locked rooms show the level to clear. |
 | Daily bonus | Starting at level 5, claim once per local calendar day. The seven days give 100 coins, a hammer, a stripe, 300 coins, a bomb, a rainbow and 500 coins. Today’s prize is visible while future gifts stay wrapped. After collection a check appears and the button counts down to local midnight. Missing a day restarts the sequence. |
-| Watch Video | Hidden in the SDK 29 build. The optional video adapter source is included. |
+| Watch Video | Hidden in the SDK 30 build. The optional video adapter source is included. |
 | Shop | Buy food, soap and board boosters with earned coins under **Supplies**. The two one-time Play bundles include gold plus hammers, stripes and bombs. The coin counter’s **+** opens the six coin packs. |
 | Pets | Open the pet room at level 6. The other four penguins open at map levels 31, 61, 91 and 121. Feed and wash them to earn smiles. Leveling up unlocks additional headwear. Tap the dress button to cycle accessories. |
 
@@ -93,7 +93,7 @@ A new wallet starts with 1,000 coins, three hammers, one cross blast, three bomb
 
 ### Android store configuration
 
-The SDK 29 build includes Play Billing and hides **Watch Video**. The optional AdMob adapter is kept under `proj.android/app/src/admob/` for future development. Its current SDK needs a newer compile API, so keep `withAdMob` unset. The APK uses the standard adapter in `src/standard/`.
+The SDK 30 build includes Play Billing and hides **Watch Video**. The optional AdMob adapter is kept under `proj.android/app/src/admob/` for future development. Its current SDK needs a newer compile API, so keep `withAdMob` unset. The APK uses the standard adapter in `src/standard/`.
 
 To test paid items on Google Play, configure the app package `com.iceadventurequest.frosttrail`, copy its base64 licensing public key into the Gradle property `playBillingPublicKey`, and activate these one-time products in Play Console. Provide a backwards-compatible **Buy** option for each. Prices come from Play in the player’s currency.
 
@@ -116,8 +116,8 @@ Clone the full repository with `git clone https://github.com/DavidHernandezlees/
 
 ## Edit and build for Android on Windows 11
 
-1. Use a short checkout path such as `C:\src\New_IceAdventureQuest`. Open the folder containing `settings.gradle` in Android Studio or VS Code. The command-line wrapper is sufficient to build.
-2. Set `JAVA_HOME` to a 64-bit **JDK 8 (1.8)** and select that JDK for Gradle in Android Studio. The Windows scripts also accept `JAVA8_HOME` as an override. Only the SDK installer may need a newer JVM. The setup script detects Android Studio's bundled runtime or accepts `SDKMANAGER_JAVA_HOME`. When all components are already installed, setup skips the SDK installer.
+1. Use a short checkout path such as `C:\src\New_IceAdventureQuest`. Open the folder containing `settings.gradle` in Android Studio 4.2.2 or VS Code. The command-line wrapper is sufficient to build.
+2. Set `JAVA_HOME` to a 64-bit **JDK 8 (1.8)** and select that JDK for Gradle in Android Studio. The Windows scripts also accept `JAVA8_HOME` as an override. Only the SDK installer may need a newer JVM. If packages are missing, point `SDKMANAGER_JAVA_HOME` at a separate JDK 17 or newer for the SDK installer. Keep Gradle on JDK 8. When all components are already installed, setup skips the SDK installer.
 3. From a PowerShell terminal in the project folder, run `.\setup-android.cmd`. It locates or installs the Android SDK command-line tools and requests the components below. Accept the SDK licenses when prompted. The first setup and dependency download need an internet connection.
 4. Connect one unlocked Android phone with USB debugging enabled and authorize the computer. Run `.\run-android.cmd` in the terminal. It selects the device ABI, builds the standard debug APK (`com.iceadventurequest.frosttrail`) and checks the OBB name, size and SHA-256 against the APK. It then installs the APK, copies the matching OBB and starts the game. Any existing `.resources` preview stays separate. If several devices are connected, set `ANDROID_SERIAL` first.
 
@@ -126,11 +126,11 @@ Clone the full repository with `git clone https://github.com/DavidHernandezlees/
 | Cocos2d-x | 3.17.2, engine source and platform libraries bundled |
 | Gradle JVM / Java source and target | JDK 8 / 1.8 |
 | Gradle wrapper / Android Gradle Plugin | 6.7.1 / 4.2.2 |
-| Android compile SDK / Build Tools | 29 / 30.0.3 |
+| Android compile SDK / Build Tools | 30 / 30.0.3 |
 | Android NDK / CMake | 19.0.5232133 (r19) / 3.10.2.4988404 |
-| Android minimum / target API | 23 / 29 |
+| Android minimum / target API | 23 / 27 |
 
-The project compiles and targets Android 10 (API 29). Both Android modules use the versions in the root `build.gradle`. The APK version code stays at 28, so the expansion filename still starts with `main.28.`. The version code is independent of the Android API level.
+Both Android modules compile against Android 11 (API 30). The app targets Android 8.1 (API 27) and supports API 23 and up. These settings are independent in the root `build.gradle`. Install SDK Platform 30 for compilation, including on the offline laptop. The APK version code stays at 28, so the expansion filename still starts with `main.28.`. The version code is independent of the Android API level.
 
 Android uses SDK Manager packages `cmake;3.10.2.4988404` and `ndk;19.0.5232133`, including obsolete packages. Remove an old `cmake.dir` or `ndk.dir` override from `local.properties` if it points elsewhere. The Windows desktop launcher can also use this CMake installation with Visual Studio 2015.
 
@@ -150,7 +150,7 @@ Before going offline, complete a build for your selected ABI and repeat it with 
 .\run-android.cmd --offline --build-only arm64-v8a
 ```
 
-To build and install on a connected device using the cache, run `.\run-android.cmd --offline`. Run `.\setup-android.cmd --check` to check the toolchain without downloading anything. If Clang fails to start, test `clang.exe --version` and `clang++.exe --version` under `ndk\19.0.5232133\toolchains\llvm\prebuilt\windows-x86_64\bin` in the SDK. A failure before Gradle starts indicates a problem with the NDK installation or host. The **Android SDK 29 on Windows** workflow runs the setup, build and offline checks on a clean runner.
+To build and install on a connected device using the cache, run `.\run-android.cmd --offline`. Run `.\setup-android.cmd --check` to check the toolchain without downloading anything. If Clang fails to start, test `clang.exe --version` and `clang++.exe --version` under `ndk\19.0.5232133\toolchains\llvm\prebuilt\windows-x86_64\bin` in the SDK. A failure before Gradle starts indicates a problem with the NDK installation or host. The **Android SDK 30 on Windows** workflow runs the setup, build and offline checks on a clean runner.
 
 ### Android APK and game data
 
@@ -182,7 +182,7 @@ Open the game after copying the OBB. The game checks its name, length and SHA-25
 
 For a standalone APK or a self-contained app bundle, build with `-PembedGameAssets`. In this mode the APK contains the resources and ignores any installed OBB. The Windows build continues to use `Resources` directly.
 
-The Android SDK 29 workflow builds ARM64, ARMv7 and x86 debug packages with JDK 8. It checks the packaged minimum and target APIs, landscape orientation, native libraries and game data. The x86 job also installs the APK and OBB on an Android 10 emulator and checks for a running game activity and a rendered landscape frame.
+The Android SDK 30 workflow builds ARM64, ARMv7 and x86 debug packages with JDK 8. It checks the packaged compile, minimum and target APIs, landscape orientation, native libraries and game data. The x86 job also installs the APK and OBB on an Android 10 emulator and checks for a running game activity and a rendered landscape frame.
 
 ## Build the Windows desktop version
 

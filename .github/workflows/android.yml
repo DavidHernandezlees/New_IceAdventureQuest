@@ -1,4 +1,4 @@
-name: Android SDK 29
+name: Android SDK 30
 on:
   workflow_dispatch:
   push:
@@ -46,9 +46,9 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools'
-      - name: Install Android SDK 29 and NDK r19
+      - name: Install Android SDK 30 and NDK r19
         run: |
-          sdkmanager --include_obsolete 'platforms;android-29' 'build-tools;30.0.3' 'cmake;3.10.2.4988404' 'ndk;19.0.5232133'
+          sdkmanager --include_obsolete 'platforms;android-30' 'build-tools;30.0.3' 'cmake;3.10.2.4988404' 'ndk;19.0.5232133'
           echo "$ANDROID_HOME/cmake/3.10.2.4988404/bin" >> "$GITHUB_PATH"
       - name: Install the Android 10 test image
         if: matrix.abi == 'x86'
@@ -72,8 +72,9 @@ jobs:
           apk=proj.android/app/build/outputs/apk/debug/app-debug.apk
           aapt="$ANDROID_HOME/build-tools/30.0.3/aapt"
           "$aapt" dump badging "$apk" > "$RUNNER_TEMP/badging"
+          grep -F "compileSdkVersion='30'" "$RUNNER_TEMP/badging"
           grep -Fx "sdkVersion:'23'" "$RUNNER_TEMP/badging"
-          grep -Fx "targetSdkVersion:'29'" "$RUNNER_TEMP/badging"
+          grep -Fx "targetSdkVersion:'27'" "$RUNNER_TEMP/badging"
           "$aapt" dump xmltree "$apk" AndroidManifest.xml | grep -E 'screenOrientation.*0x6$'
           unzip -tq "$apk" "lib/$ABI/libiaqgame.so"
           python3 tests/check_resource_apk.py "$apk"

@@ -9,13 +9,13 @@ if (requestedAbi && !supportedAbis.contains(requestedAbi)) {
 def storeKey = findProperty('playBillingPublicKey') ?: ''
 def embedded = project.hasProperty('embedGameAssets')
 if ((findProperty('withAdMob') ?: 'false').toString().toBoolean()) {
-    throw new GradleException('The AdMob 24 adapter requires a newer Android SDK. Remove withAdMob to build with API 29.')
+    throw new GradleException('The AdMob 24 adapter requires a newer Android SDK. Remove withAdMob to use the standard build.')
 }
 
 def toolchain = rootProject.ext.iaqAndroid
 
 android {
-    compileSdkVersion toolchain.sdk
+    compileSdkVersion toolchain.compileSdk
     buildToolsVersion toolchain.buildTools
     ndkVersion toolchain.ndk
     compileOptions {
@@ -25,7 +25,7 @@ android {
     defaultConfig {
         applicationId 'com.iceadventurequest.frosttrail'
         minSdkVersion toolchain.minSdk
-        targetSdkVersion toolchain.sdk
+        targetSdkVersion toolchain.targetSdk
         versionCode 28
         versionName '2.0.0'
         buildConfigField 'boolean', 'USE_OBB', (!embedded).toString()

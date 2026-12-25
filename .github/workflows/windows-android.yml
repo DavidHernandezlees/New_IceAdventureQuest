@@ -1,4 +1,4 @@
-name: Android SDK 29 on Windows
+name: Android SDK 30 on Windows
 on:
   workflow_dispatch:
   push:
@@ -33,7 +33,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '8'
-      - name: Install and check SDK 29, CMake 3.10.2 and NDK r19
+      - name: Install and check SDK 30, CMake 3.10.2 and NDK r19
         run: |
           set "JAVA8_HOME=%JAVA_HOME%"
           call setup-android.cmd
