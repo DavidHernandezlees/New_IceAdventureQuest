@@ -1,0 +1,48 @@
+name: Android SDK 29 on Windows
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows-android.yml'
+      - 'setup-android.cmd'
+      - 'run-android.cmd'
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: cmd
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: Keep the installer JVM separate from the build JDK
+        run: '>>"%GITHUB_ENV%" echo SDKMANAGER_JAVA_HOME=%JAVA_HOME%'
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '8'
+      - name: Install and check SDK 29, CMake 3.10.2 and NDK r19
+        run: |
+          set "JAVA8_HOME=%JAVA_HOME%"
+          call setup-android.cmd
+      - name: Build the x86 APK and OBB without a device
+        run: |
+          set "JAVA8_HOME=%JAVA_HOME%"
+          call run-android.cmd --build-only x86
+      - name: Verify the cached build and every game resource
+        run: |
+          set "JAVA8_HOME=%JAVA_HOME%"
+          call run-android.cmd --offline --build-only x86 || exit /b 1
+          python tests\check_resource_apk.py proj.android\app\build\outputs\apk\debug\app-debug.apk

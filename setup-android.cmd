@@ -44,6 +44,20 @@ call :check_components
 if errorlevel 1 goto missing
 
 :ready
+rem A complete SDK can still contain a mismatched or unusable host tool.
+set "NDK_DIR=%ANDROID_HOME%\ndk\19.0.5232133"
+set "CMAKE_BIN=%ANDROID_HOME%\cmake\3.10.2.4988404\bin"
+set "NDK_REV="
+for /f "usebackq tokens=1,2 delims== " %%K in ("%NDK_DIR%\source.properties") do if "%%K"=="Pkg.Revision" set "NDK_REV=%%L"
+if not "%NDK_REV%"=="19.0.5232133" goto bad_ndk
+set "CMAKE_REV="
+for /f "tokens=1,2,3" %%A in ('""%CMAKE_BIN%\cmake.exe" --version"') do if "%%A %%B"=="cmake version" set "CMAKE_REV=%%C"
+if not "%CMAKE_REV%"=="3.10.2" goto bad_cmake
+"%CMAKE_BIN%\ninja.exe" --version >nul || goto bad_cmake
+for %%T in (clang.exe clang++.exe) do (
+    "%NDK_DIR%\toolchains\llvm\prebuilt\windows-x86_64\bin\%%T" --version >nul || goto bad_compiler
+)
+echo Found SDK 29, NDK r19, CMake 3.10.2 and Ninja.
 if /i "%~1"=="--check" (
     endlocal & set "JAVA_HOME=%BUILD_JDK%" & set "ANDROID_HOME=%ANDROID_HOME%" & set "ANDROID_SDK_ROOT=%ANDROID_HOME%"
     exit /b 0
@@ -62,6 +76,19 @@ exit /b 0
 
 :missing
 echo Missing SDK component: %MISSING%. Run setup-android.cmd and accept the SDK licenses.
+exit /b 1
+
+:bad_ndk
+echo Expected NDK r19 revision 19.0.5232133 in "%NDK_DIR%".
+exit /b 1
+
+:bad_cmake
+echo Check CMake 3.10.2 and Ninja in "%CMAKE_BIN%".
+exit /b 1
+
+:bad_compiler
+echo Windows could not run the NDK r19 compiler in "%NDK_DIR%".
+echo Check the Windows error above and test clang.exe and clang++.exe with --version.
 exit /b 1
 
 :bad_jdk

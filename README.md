@@ -136,6 +136,22 @@ Android uses SDK Manager packages `cmake;3.10.2.4988404` and `ndk;19.0.5232133`,
 
 The stock Pet Home data in `content/HouseCatalog.inc` lets CMake 3.10 build without Python. After editing `content/house.json`, the build automatically regenerates the header in the build folder using Python 3. To refresh the checked-in header for offline builds, run `python tools/house/generate_header.py` and commit both content files together.
 
+### Build without a phone or internet access
+
+After setup, use the Windows launcher to build and check a matching APK and OBB without installing them. Use `arm64-v8a` for a 64-bit ARM phone, `armeabi-v7a` for a 32-bit ARM phone or `x86` for a compatible emulator.
+
+```powershell
+.\run-android.cmd --build-only arm64-v8a
+```
+
+Before going offline, complete a build for your selected ABI and repeat it with `--offline`. Keep the SDK, JDK and Gradle cache together when transferring the project. Set `GRADLE_USER_HOME` to the transferred directory containing `wrapper` and `caches`. With an existing offline kit, set `JAVA8_HOME` to its `jdk8` folder and `ANDROID_HOME` to its `sdk` folder.
+
+```powershell
+.\run-android.cmd --offline --build-only arm64-v8a
+```
+
+To build and install on a connected device using the cache, run `.\run-android.cmd --offline`. Run `.\setup-android.cmd --check` to check the toolchain without downloading anything. If Clang fails to start, test `clang.exe --version` and `clang++.exe --version` under `ndk\19.0.5232133\toolchains\llvm\prebuilt\windows-x86_64\bin` in the SDK. A failure before Gradle starts indicates a problem with the NDK installation or host. The **Android SDK 29 on Windows** workflow runs the setup, build and offline checks on a clean runner.
+
 ### Android APK and game data
 
 The normal Android build produces an APK with the program and a matching OBB with the contents of `Resources`. Install both files from the same build. To build for ARM64 without a connected device, run the following command.
