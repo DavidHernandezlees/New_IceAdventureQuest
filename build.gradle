@@ -8,6 +8,15 @@ buildscript {
     }
 }
 
+// Use one Android platform and native toolchain for the game and engine.
+ext.iaqAndroid = [
+    sdk: 29,
+    minSdk: 23,
+    buildTools: '30.0.3',
+    ndk: '19.0.5232133',
+    cmake: '3.10.2'
+]
+
 allprojects {
     repositories {
         google()

@@ -2,11 +2,13 @@ apply plugin: 'com.android.library'
 
 def androidEngine = rootProject.file('engine/cocos/platform/android')
 
+def toolchain = rootProject.ext.iaqAndroid
+
 android {
-    compileSdkVersion 29
-    buildToolsVersion '30.0.3'
-    ndkVersion '19.0.5232133'
-    defaultConfig { minSdkVersion 23 }
+    compileSdkVersion toolchain.sdk
+    buildToolsVersion toolchain.buildTools
+    ndkVersion toolchain.ndk
+    defaultConfig { minSdkVersion toolchain.minSdk }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8

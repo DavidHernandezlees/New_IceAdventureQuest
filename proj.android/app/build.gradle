@@ -12,18 +12,20 @@ if ((findProperty('withAdMob') ?: 'false').toString().toBoolean()) {
     throw new GradleException('The AdMob 24 adapter requires a newer Android SDK. Remove withAdMob to build with API 29.')
 }
 
+def toolchain = rootProject.ext.iaqAndroid
+
 android {
-    compileSdkVersion 29
-    buildToolsVersion '30.0.3'
-    ndkVersion '19.0.5232133'
+    compileSdkVersion toolchain.sdk
+    buildToolsVersion toolchain.buildTools
+    ndkVersion toolchain.ndk
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
     }
     defaultConfig {
         applicationId 'com.iceadventurequest.frosttrail'
-        minSdkVersion 23
-        targetSdkVersion 28
+        minSdkVersion toolchain.minSdk
+        targetSdkVersion toolchain.sdk
         versionCode 28
         versionName '2.0.0'
         buildConfigField 'boolean', 'USE_OBB', (!embedded).toString()
@@ -51,7 +53,7 @@ android {
     externalNativeBuild {
         cmake {
             path rootProject.file('CMakeLists.txt')
-            version '3.10.2'
+            version toolchain.cmake
         }
     }
     sourceSets.main.java.srcDir 'src/standard/java'

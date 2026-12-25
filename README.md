@@ -128,7 +128,9 @@ Clone the full repository with `git clone https://github.com/DavidHernandezlees/
 | Gradle wrapper / Android Gradle Plugin | 6.7.1 / 4.2.2 |
 | Android compile SDK / Build Tools | 29 / 30.0.3 |
 | Android NDK / CMake | 19.0.5232133 (r19) / 3.10.2.4988404 |
-| Android minimum / target API | 23 / 28 |
+| Android minimum / target API | 23 / 29 |
+
+The project compiles and targets Android 10 (API 29). Both Android modules use the versions in the root `build.gradle`. The APK version code stays at 28, so the expansion filename still starts with `main.28.`. The version code is independent of the Android API level.
 
 Android uses SDK Manager packages `cmake;3.10.2.4988404` and `ndk;19.0.5232133`, including obsolete packages. Remove an old `cmake.dir` or `ndk.dir` override from `local.properties` if it points elsewhere. The separate Windows desktop build uses the CMake bundled with Visual Studio 2022.
 
@@ -163,6 +165,8 @@ adb push "$out\obb\debug\$file" "/sdcard/Android/obb/$id/$file"
 Open the game after copying the OBB. The game checks its name, length and SHA-256 against the signed APK before Cocos starts. If verification fails, copy the matching file to the displayed folder and tap **Retry**. The game reads the archive directly without extracting it. Player saves stay in app storage. Use the same signing key for updates to an existing installation.
 
 For a standalone APK or a self-contained app bundle, build with `-PembedGameAssets`. In this mode the APK contains the resources and ignores any installed OBB. The Windows build continues to use `Resources` directly.
+
+The Android SDK 29 workflow builds ARM64, ARMv7 and x86 debug packages with JDK 8. It checks the packaged minimum and target APIs, landscape orientation, native libraries and game data. The x86 job also installs the APK and OBB on an Android 10 emulator and checks for a running game activity and a rendered landscape frame.
 
 ## Build the Windows desktop version
 
