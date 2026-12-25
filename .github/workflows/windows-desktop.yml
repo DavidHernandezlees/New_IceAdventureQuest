@@ -1,0 +1,48 @@
+name: Windows desktop (VS 2015 toolset)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows-desktop.yml'
+      - 'run-windows.cmd'
+      - 'CMakeLists.txt'
+      - 'cmake/**'
+      - 'proj.win32/**'
+      - 'Classes/**'
+      - 'engine/**'
+permissions:
+  contents: read
+jobs:
+  win32:
+    runs-on: windows-2022
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Add the VS 2015 compiler to the hosted MSBuild installation
+        shell: pwsh
+        run: |
+          $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
+          $vs = & "$installer\vswhere.exe" -latest -version '[17.0,18.0)' -property installationPath
+          if (!$vs) { throw 'MSBuild host not found' }
+          $argsList = "modify --installPath `"$vs`" --add Microsoft.VisualStudio.Component.VC.140 --quiet --norestart"
+          $setup = Start-Process "$installer\setup.exe" -ArgumentList $argsList -Wait -PassThru
+          if ($setup.ExitCode -notin 0,3010) { throw "v140 setup failed ($($setup.ExitCode))" }
+          "$vs\MSBuild\Current\Bin" >> $env:GITHUB_PATH
+      - name: Install the same CMake 3.10.2 as the Android build
+        shell: pwsh
+        run: |
+          $zip = "$env:RUNNER_TEMP\cmake.zip"
+          Invoke-WebRequest 'https://dl.google.com/android/repository/cmake-3.10.2-windows-x86_64.zip' -OutFile $zip
+          if ((Get-FileHash $zip).Hash -ne '2f100c440ba682fdaa942ac8b3b489cab0c4faf0d886786490ec39df266b6930') { throw 'CMake checksum mismatch' }
+          Expand-Archive $zip "$env:RUNNER_TEMP\cmake"
+          "IAQ_CMAKE=$env:RUNNER_TEMP\cmake\bin\cmake.exe" >> $env:GITHUB_ENV
+      - name: Build the Win32 solution and check the compiler and resources
+        shell: cmd
+        run: |
+          call run-windows.cmd 2015 --build-only || exit /b 1
+          findstr /c:"<PlatformToolset>v140</PlatformToolset>" build-vs2015\IceAdventureQuest.vcxproj || exit /b 1
+          if not exist build-vs2015\bin\IceAdventureQuest\Release\IceAdventureQuest.exe exit /b 1
+          if not exist build-vs2015\bin\IceAdventureQuest\Release\Resources\dialog\GameScene.csb exit /b 1

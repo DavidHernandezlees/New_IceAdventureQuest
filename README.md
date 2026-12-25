@@ -132,7 +132,7 @@ Clone the full repository with `git clone https://github.com/DavidHernandezlees/
 
 The project compiles and targets Android 10 (API 29). Both Android modules use the versions in the root `build.gradle`. The APK version code stays at 28, so the expansion filename still starts with `main.28.`. The version code is independent of the Android API level.
 
-Android uses SDK Manager packages `cmake;3.10.2.4988404` and `ndk;19.0.5232133`, including obsolete packages. Remove an old `cmake.dir` or `ndk.dir` override from `local.properties` if it points elsewhere. The separate Windows desktop build uses the CMake bundled with Visual Studio 2022.
+Android uses SDK Manager packages `cmake;3.10.2.4988404` and `ndk;19.0.5232133`, including obsolete packages. Remove an old `cmake.dir` or `ndk.dir` override from `local.properties` if it points elsewhere. The Windows desktop launcher can also use this CMake installation with Visual Studio 2015.
 
 The stock Pet Home data in `content/HouseCatalog.inc` lets CMake 3.10 build without Python. After editing `content/house.json`, the build automatically regenerates the header in the build folder using Python 3. To refresh the checked-in header for offline builds, run `python tools/house/generate_header.py` and commit both content files together.
 
@@ -186,13 +186,17 @@ The Android SDK 29 workflow builds ARM64, ARMv7 and x86 debug packages with JDK 
 
 ## Build the Windows desktop version
 
-Install **Visual Studio 2022** with **Desktop development with C++**, MSVC v143 x86/x64 build tools, a Windows SDK and **C++ CMake tools for Windows**. Then launch the project from its root folder.
+Install **Visual Studio 2015 Update 3** with **Common Tools for Visual C++ 2015** (v140) and a compatible Windows SDK. Use the Android SDK's CMake 3.10.2 or put a desktop CMake with the Visual Studio 14 2015 generator on PATH. To select a specific copy, set `IAQ_CMAKE` to the full path of `cmake.exe`.
+
+From the project root, generate the Win32 solution, build Release and launch the game.
 
 ```powershell
-.\run-windows.cmd
+.\run-windows.cmd 2015
 ```
 
-The script configures the **Win32** target, builds Release, copies the resources and runtime DLLs, and launches the game. Use the mouse to click two neighboring gems or drag between them. The generated solution is in `build-win32\`.
+Open `build-vs2015\IceAdventureQuest.sln` to edit and debug. Select **Release | Win32**. Use `.\run-windows.cmd 2015 --build-only` to compile without launching. The Windows CI job uses the v140 compiler with hosted MSBuild. It does not launch the game.
+
+The launcher tries VS 2015 first when called without arguments. For an existing VS 2022 installation, use `.\run-windows.cmd 2022` with the Desktop development with C++ workload and CMake tools. This keeps the VS 2022 solution in `build-win32\`. Both configurations copy resources and runtime DLLs beside the executable. Use the mouse to click two neighboring gems or drag between them.
 
 ## Edit the game
 
@@ -215,9 +219,12 @@ After adding a mechanic, update the decoder and gameplay together. The `index_or
 From the project root on Windows with Visual Studio C++ and CMake installed, or on Linux with a C++14 compiler and CMake, run the following commands.
 
 ```sh
-cmake -S tests -B build-rules
-cmake --build build-rules --config Release
-ctest --test-dir build-rules -C Release --output-on-failure
+mkdir build-rules
+cd build-rules
+cmake ../tests
+cmake --build . --config Release
+ctest -C Release --output-on-failure
+cd ..
 ```
 
 The original-campaign test checks the opening tutorial swap, scoring, duplicate goal order, last-turn and timed outcomes, obstacle hits, drops, layered floors, portals and the victory bonus. It runs two seeded attempts per enabled definition through a win or loss. The custom-campaign test runs six attempts per stage. The tests exercise game rules independently of the graphical client. To check the APK and its OBB against every file in the project resource tree, run `python tests/check_resource_apk.py proj.android/app/build/outputs/apk/debug/app-debug.apk`. It finds the OBB beside the APK or in Gradle's OBB output. You can also pass the OBB path as the second argument. The same check supports standalone APKs. Windows desktop execution still requires testing on Windows.
