@@ -28,9 +28,10 @@ jobs:
           $vs = & "$installer\vswhere.exe" -latest -version '[17.0,18.0)' -property installationPath
           if (!$vs) { throw 'MSBuild host not found' }
           $argsList = "modify --installPath `"$vs`" --add Microsoft.VisualStudio.Component.VC.140 --quiet --norestart"
-          $setup = Start-Process "$installer\setup.exe" -ArgumentList $argsList -Wait -PassThru
+          $setup = Start-Process "$installer\setup.exe" -ArgumentList $argsList -PassThru
+          $setup.WaitForExit()
           if ($setup.ExitCode -notin 0,3010) { throw "v140 setup failed ($($setup.ExitCode))" }
-          "$vs\MSBuild\Current\Bin" >> $env:GITHUB_PATH
+          "IAQ_VS=$vs" >> $env:GITHUB_ENV
       - name: Install the same CMake 3.10.2 as the Android build
         shell: pwsh
         run: |
@@ -39,10 +40,21 @@ jobs:
           if ((Get-FileHash $zip).Hash -ne '2f100c440ba682fdaa942ac8b3b489cab0c4faf0d886786490ec39df266b6930') { throw 'CMake checksum mismatch' }
           Expand-Archive $zip "$env:RUNNER_TEMP\cmake"
           "IAQ_CMAKE=$env:RUNNER_TEMP\cmake\bin\cmake.exe" >> $env:GITHUB_ENV
-      - name: Build the Win32 solution and check the compiler and resources
+      - name: Build Win32 with the VS 2015 compiler and check resources
         shell: cmd
         run: |
-          call run-windows.cmd 2015 --build-only || exit /b 1
-          findstr /c:"<PlatformToolset>v140</PlatformToolset>" build-vs2015\IceAdventureQuest.vcxproj || exit /b 1
-          if not exist build-vs2015\bin\IceAdventureQuest\Release\IceAdventureQuest.exe exit /b 1
-          if not exist build-vs2015\bin\IceAdventureQuest\Release\Resources\dialog\GameScene.csb exit /b 1
+          call "%IAQ_VS%\VC\Auxiliary\Build\vcvarsall.bat" x86 10.0.19041.0 -vcvars_ver=14.0 || exit /b 1
+          where cl
+          cl 2>&1 | findstr /c:"19.00." || exit /b 1
+          set "PATH=%RUNNER_TEMP%\cmake\bin;%PATH%"
+          where ninja || exit /b 1
+          mkdir build-v140
+          cd build-v140
+          "%IAQ_CMAKE%" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE=bin/IceAdventureQuest/Release ..
+          if errorlevel 1 (
+            if exist CMakeFiles\CMakeError.log type CMakeFiles\CMakeError.log
+            exit /b 1
+          )
+          ninja -j 4 -k 0 || exit /b 1
+          if not exist bin\IceAdventureQuest\Release\IceAdventureQuest.exe exit /b 1
+          if not exist bin\IceAdventureQuest\Release\Resources\dialog\GameScene.csb exit /b 1

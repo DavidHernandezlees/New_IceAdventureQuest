@@ -194,7 +194,7 @@ From the project root, generate the Win32 solution, build Release and launch the
 .\run-windows.cmd 2015
 ```
 
-Open `build-vs2015\IceAdventureQuest.sln` to edit and debug. Select **Release | Win32**. Use `.\run-windows.cmd 2015 --build-only` to compile without launching. The Windows CI job uses the v140 compiler with hosted MSBuild. It does not launch the game.
+Open `build-vs2015\IceAdventureQuest.sln` to edit and debug. Select **Release | Win32**. Use `.\run-windows.cmd 2015 --build-only` to compile without launching. The hosted Windows runner has no VS 2015 IDE, so CI uses the v140 compiler with CMake 3.10.2 and Ninja. It checks the Win32 executable and resources without launching the game.
 
 The launcher tries VS 2015 first when called without arguments. For an existing VS 2022 installation, use `.\run-windows.cmd 2022` with the Desktop development with C++ workload and CMake tools. This keeps the VS 2022 solution in `build-win32\`. Both configurations copy resources and runtime DLLs beside the executable. Use the mouse to click two neighboring gems or drag between them.
 
