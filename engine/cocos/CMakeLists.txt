@@ -163,10 +163,14 @@ if(XCODE OR VS)
 endif()
 
 if(WINDOWS)
-    # precompiled header. Compilation time speedup ~4x.
-    target_sources(cocos2d PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/precheader.cpp")
-    set_target_properties(cocos2d PROPERTIES COMPILE_FLAGS "/Yuprecheader.h /FIprecheader.h")
-    set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/precheader.cpp" PROPERTIES COMPILE_FLAGS "/Ycprecheader.h")
+    # Only the Visual Studio generator orders the legacy /Yc and /Yu steps.
+    # Ninja on CMake 3.10 needs the same includes without the shared PCH.
+    target_compile_options(cocos2d PRIVATE /FIprecheader.h)
+    if(VS)
+        target_sources(cocos2d PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/precheader.cpp")
+        target_compile_options(cocos2d PRIVATE /Yuprecheader.h)
+        set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/precheader.cpp" PROPERTIES COMPILE_FLAGS "/Ycprecheader.h")
+    endif()
     # compile c as c++. needed for precompiled header
     set_source_files_properties(${COCOS_SPINE_SRC} base/ccFPSImages.c PROPERTIES LANGUAGE CXX)
 endif()

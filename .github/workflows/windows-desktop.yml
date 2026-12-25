@@ -50,7 +50,8 @@ jobs:
           where ninja || exit /b 1
           mkdir build-v140
           cd build-v140
-          "%IAQ_CMAKE%" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE=bin/IceAdventureQuest/Release ..
+          "%IAQ_CMAKE%" -G Ninja -DCMAKE_C_COMPILER=cl.exe -DCMAKE_CXX_COMPILER=cl.exe ^
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE=bin/IceAdventureQuest/Release ..
           if errorlevel 1 (
             if exist CMakeFiles\CMakeError.log type CMakeFiles\CMakeError.log
             exit /b 1
